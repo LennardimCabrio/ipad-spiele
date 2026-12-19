@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Memory-Duell – Neon Arcade Duo</title>
+  <style>
+    :root {
+      --bg-deep: #070913;
+      --bg-panel: rgba(16, 22, 42, 0.92);
+      --border-glass: rgba(255, 255, 255, 0.14);
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --p1: #00d4ff;
+      --p1-glow: rgba(0, 212, 255, 0.48);
+      --p2: #ff3355;
+      --p2-glow: rgba(255, 51, 85, 0.48);
+      --neon-gold: #ffcc00;
+      --neon-green: #00ff88;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      touch-action: none;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100vh; height: 100dvh;
+      overflow: hidden; position: fixed; inset: 0; overscroll-behavior: none;
+      background:
+        radial-gradient(ellipse 60% 60% at 10% 50%, rgba(0, 212, 255, 0.12), transparent 60%),
+        radial-gradient(ellipse 60% 60% at 90% 50%, rgba(255, 51, 85, 0.12), transparent 60%),
+        var(--bg-deep);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", system-ui, sans-serif;
+    }
+
+    .app {
+      width: 100%; height: 100%;
+      display: flex; flex-direction: column;
+      padding:
+        max(10px, env(safe-area-inset-top))
+        max(16px, env(safe-area-inset-right))
+        max(10px, env(safe-area-inset-bottom))
+        max(16px, env(safe-area-inset-left));
+      gap: 10px;
+    }
+
+    .top-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-shrink: 0;
+    }
+
+    .hud-btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      min-height: 44px; padding: 0 15px; border-radius: 13px;
+      border: 1px solid var(--border-glass); background: var(--bg-panel);
+      color: var(--text-main); text-decoration: none; font-size: 14px; font-weight: 700; cursor: pointer;
+    }
+    .hud-btn:active { transform: scale(0.95); }
+
+    .right-btns { display: flex; gap: 8px; }
+
+    .turn-pill {
+      display: inline-flex; align-items: center; gap: 10px;
+      min-height: 44px; padding: 0 20px; border-radius: 14px;
+      background: var(--bg-panel); border: 1.5px solid var(--border-glass);
+      font-size: clamp(14px, 1.8vw, 18px); font-weight: 900;
+    }
+    .turn-pill.p1 { border-color: var(--p1); box-shadow: 0 0 20px rgba(0, 212, 255, 0.3); color: #d6f7ff; }
+    .turn-pill.p2 { border-color: var(--p2); box-shadow: 0 0 20px rgba(255, 51, 85, 0.3); color: #ffe0e6; }
+
+    .arena {
+      flex: 1; min-height: 0;
+      display: grid;
+      grid-template-columns: minmax(136px, 175px) 1fr minmax(136px, 175px);
+      align-items: center;
+      gap: 16px;
+    }
+
+    .player-card {
+      padding: 20px 14px; border-radius: 22px; text-align: center;
+      background: var(--bg-panel); border: 2px solid rgba(255, 255, 255, 0.1);
+      transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+    }
+    .player-card.p1.active { border-color: var(--p1); box-shadow: 0 0 28px rgba(0, 212, 255, 0.35); transform: scale(1.04); }
+    .player-card.p2.active { border-color: var(--p2); box-shadow: 0 0 28px rgba(255, 51, 85, 0.35); transform: scale(1.04); }
+    .player-card.dim { opacity: 0.6; }
+
+    .p-name { font-size: 16px; font-weight: 900; }
+    .p-sub { font-size: 11px; font-weight: 800; letter-spacing: 0.1em; color: var(--text-muted); text-transform: uppercase; margin: 2px 0 10px; }
+    .p-score {
+      font-family: ui-monospace, "SF Mono", Consolas, monospace;
+      font-size: 52px; font-weight: 900; line-height: 1;
+    }
+    .player-card.p1 .p-score { color: var(--p1); text-shadow: 0 0 16px var(--p1-glow); }
+    .player-card.p2 .p-score { color: var(--p2); text-shadow: 0 0 16px var(--p2-glow); }
+    .p-pairs { font-size: 12px; color: var(--text-muted); margin-top: 6px; font-weight: 700; }
+
+    .board-stage {
+      height: 100%; min-height: 0;
+      display: flex; align-items: center; justify-content: center;
+    }
+
+    .cards-grid {
+      display: grid;
+      gap: 10px;
+      perspective: 1000px;
+    }
+
+    .mem-card {
+      position: relative;
+      transform-style: preserve-3d;
+      transition: transform 0.28s ease, opacity 0.28s ease;
+      cursor: pointer;
+    }
+
+    .mem-card.flipped,
+    .mem-card.matched {
+      transform: rotateY(180deg);
+    }
+
+    .card-face {
+      position: absolute; inset: 0;
+      border-radius: 16px;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      display: flex; align-items: center; justify-content: center;
+    }
+
+    .card-back {
+      background: linear-gradient(155deg, #1b2852, #101836);
+      border: 2px solid rgba(120, 175, 255, 0.3);
+      font-size: 26px; font-weight: 900; color: rgba(255, 255, 255, 0.26);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+    }
+
+    .card-front {
+      transform: rotateY(180deg);
+      background: linear-gradient(155deg, #162244, #0c1329);
+      border: 2px solid rgba(255, 255, 255, 0.32);
+      font-size: var(--emoji-size, 42px);
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+    }
+
+    .mem-card.matched.by-p1 .card-front {
+      border-color: var(--p1);
+      box-shadow: 0 0 18px rgba(0, 212, 255, 0.45);
+      background: rgba(0, 212, 255, 0.14);
+    }
+    .mem-card.matched.by-p2 .card-front {
+      border-color: var(--p2);
+      box-shadow: 0 0 18px rgba(255, 51, 85, 0.45);
+      background: rgba(255, 51, 85, 0.14);
+    }
+
+    .overlay {
+      position: fixed; inset: 0; z-index: 40;
+      display: flex; align-items: center; justify-content: center; padding: 20px;
+      background: rgba(6, 8, 18, 0.86);
+      backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+    }
+    .overlay.hidden { display: none; }
+
+    .modal {
+      width: min(700px, 94vw); padding: 26px 28px; border-radius: 26px; text-align: center;
+      background: linear-gradient(160deg, #161f40, #0a0f22);
+      border: 1.5px solid var(--border-glass);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.8);
+    }
+    .modal.small { width: min(460px, 92vw); }
+    .modal h1 { margin: 0 0 8px; font-size: clamp(26px, 3.8vw, 36px); font-weight: 900; }
+    .modal p { margin: 0 0 18px; font-size: 15px; color: #cbd5e1; }
+
+    .set-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 16px;
+    }
+    .set-card {
+      padding: 18px 12px; border-radius: 18px;
+      background: rgba(8, 12, 26, 0.9);
+      border: 2px solid rgba(255, 255, 255, 0.14);
+      color: var(--text-main); cursor: pointer;
+    }
+    .set-card.selected { border-color: var(--neon-gold); box-shadow: 0 0 20px rgba(255, 204, 0, 0.3); }
+    .set-emoji { font-size: 36px; margin-bottom: 6px; }
+    .set-title { font-size: 17px; font-weight: 900; }
+
+    .size-row { display: flex; justify-content: center; gap: 10px; margin-bottom: 18px; }
+    .size-btn {
+      min-height: 44px; padding: 0 18px; border-radius: 12px;
+      border: 1.5px solid var(--border-glass); background: rgba(255,255,255,0.06);
+      color: var(--text-main); font-size: 14px; font-weight: 800; cursor: pointer;
+    }
+    .size-btn.selected { border-color: var(--p1); background: rgba(0,212,255,0.2); color: #dff8ff; }
+
+    .btn-row { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-height: 50px; padding: 0 24px; border-radius: 14px; border: none;
+      font-size: 15px; font-weight: 900; cursor: pointer; text-decoration: none;
+    }
+    .btn-primary { background: linear-gradient(135deg, var(--neon-gold), #ff9900); color: #1c1200; }
+    .btn-sec { background: rgba(255, 255, 255, 0.09); border: 1px solid var(--border-glass); color: var(--text-main); }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="top-bar">
+      <a id="menuBtn" class="hud-btn" href="../index.html">← Menü</a>
+      <div id="turnPill" class="turn-pill p1" aria-live="polite">Spieler 1 (Blau) ist am Zug</div>
+      <div class="right-btns">
+        <button id="setBtn" class="hud-btn" type="button">Emoji-Set</button>
+        <button id="restartBtn" class="hud-btn" type="button">↻ Neustart</button>
+      </div>
+    </header>
+
+    <main class="arena">
+      <aside id="cardP1" class="player-card p1 active">
+        <div class="p-name">Spieler 1</div>
+        <div class="p-sub">Blau</div>
+        <div id="score1" class="p-score">0</div>
+        <div class="p-pairs">Paare</div>
+      </aside>
+
+      <section id="boardStage" class="board-stage" aria-label="Memory Spielfeld">
+        <div id="cardsGrid" class="cards-grid"></div>
+      </section>
+
+      <aside id="cardP2" class="player-card p2 dim">
+        <div class="p-name">Spieler 2</div>
+        <div class="p-sub">Rot</div>
+        <div id="score2" class="p-score">0</div>
+        <div class="p-pairs">Paare</div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Set Picker -->
+  <div id="setupOverlay" class="overlay">
+    <div class="modal">
+      <h1>MEMORY-DUELL</h1>
+      <p>Wählt euer Emoji-Set und die Feldgröße. Wer ein Paar findet, ist direkt nochmal dran!</p>
+      <div class="set-grid">
+        <button class="set-card selected" type="button" data-set="animals">
+          <div class="set-emoji">🐼 FOX</div>
+          <div class="set-title">Tiere</div>
+        </button>
+        <button class="set-card" type="button" data-set="food">
+          <div class="set-emoji">🍕 🍩</div>
+          <div class="set-title">Essen</div>
+        </button>
+        <button class="set-card" type="button" data-set="sport">
+          <div class="set-emoji">⚽ 🏀</div>
+          <div class="set-title">Sport</div>
+        </button>
+      </div>
+      <div class="size-row">
+        <button class="size-btn" type="button" data-pairs="8">4×4 (8 Paare)</button>
+        <button class="size-btn selected" type="button" data-pairs="12">6×4 (12 Paare)</button>
+      </div>
+      <div class="btn-row">
+        <button id="startBtn" class="btn btn-primary" type="button">Spiel starten</button>
+        <a id="setupMenuBtn" class="btn btn-sec" href="../index.html">← Zum Menü</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Winner -->
+  <div id="winnerOverlay" class="overlay hidden">
+    <div class="modal small">
+      <h1 id="winnerTitle">SPIELER 1 GEWINNT!</h1>
+      <p id="winnerDesc">Endstand: 7 : 5 Paare</p>
+      <div class="btn-row">
+        <button id="againBtn" class="btn btn-primary" type="button">Nochmal spielen</button>
+        <button id="changeSetBtn" class="btn btn-sec" type="button">Anderes Set</button>
+        <a id="winMenuBtn" class="btn btn-sec" href="../index.html">← Zum Menü</a>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      ['gesturestart', 'gesturechange', 'gestureend', 'dblclick'].forEach((evt) => {
+        document.addEventListener(evt, (e) => e.preventDefault(), { passive: false });
+      });
+      document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+
+      function bindTap(el, handler) {
+        let lastTouch = 0;
+        el.addEventListener('touchstart', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          lastTouch = Date.now();
+          handler(e);
+        }, { passive: false });
+        el.addEventListener('click', (e) => {
+          if (Date.now() - lastTouch < 500) { e.preventDefault(); return; }
+          handler(e);
+        });
+      }
+
+      const SETS = {
+        animals: ['🐶', '🐱', '🦊', '🐼', '🐨', '🦁', '🐸', '🐙', '🦋', '🐢', '🦉', '🐬'],
+        food:    ['🍕', '🍔', '🍟', '🌮', '🍩', '🍓', '🍉', '🥑', '🥨', '🍦', '🍒', '🥐'],
+        sport:   ['⚽', '🏀', '🎾', '🏐', '🏈', '🎱', '🏓', '🏸', '🥊', '🏆', '🎯', '🛹']
+      };
+
+      // Fix animals card icon text nicely
+      document.querySelector('[data-set="animals"] .set-emoji').textContent = '🐼 🦊';
+
+      const boardStage = document.getElementById('boardStage');
+      const cardsGrid = document.getElementById('cardsGrid');
+      const turnPill = document.getElementById('turnPill');
+      const cardP1 = document.getElementById('cardP1');
+      const cardP2 = document.getElementById('cardP2');
+      const score1El = document.getElementById('score1');
+      const score2El = document.getElementById('score2');
+      const setupOverlay = document.getElementById('setupOverlay');
+      const winnerOverlay = document.getElementById('winnerOverlay');
+      const winnerTitle = document.getElementById('winnerTitle');
+      const winnerDesc = document.getElementById('winnerDesc');
+
+      let selectedSet = 'animals';
+      let pairCount = 12;
+      let currentPlayer = 1;
+      let scores = { 1: 0, 2: 0 };
+      let deck = [];
+      let flipped = [];
+      let locked = false;
+      let matchedPairs = 0;
+
+      function updateUI() {
+        score1El.textContent = String(scores[1]);
+        score2El.textContent = String(scores[2]);
+        cardP1.classList.toggle('active', currentPlayer === 1);
+        cardP1.classList.toggle('dim', currentPlayer !== 1);
+        cardP2.classList.toggle('active', currentPlayer === 2);
+        cardP2.classList.toggle('dim', currentPlayer !== 2);
+        turnPill.className = 'turn-pill ' + (currentPlayer === 1 ? 'p1' : 'p2');
+        turnPill.textContent = currentPlayer === 1
+          ? 'Spieler 1 (Blau) ist am Zug'
+          : 'Spieler 2 (Rot) ist am Zug';
+      }
+
+      function computeGridSizing() {
+        const cols = pairCount === 8 ? 4 : 6;
+        const rows = 4;
+        const rect = boardStage.getBoundingClientRect();
+        const gap = 10;
+        const cw = Math.floor((rect.width - gap * (cols - 1) - 10) / cols);
+        const ch = Math.floor((rect.height - gap * (rows - 1) - 10) / rows);
+        const size = Math.max(54, Math.min(126, cw, ch));
+        cardsGrid.style.gridTemplateColumns = `repeat(${cols}, ${size}px)`;
+        cardsGrid.style.gridTemplateRows = `repeat(${rows}, ${size}px)`;
+        cardsGrid.style.setProperty('--emoji-size', Math.round(size * 0.56) + 'px');
+      }
+
+      function startGame() {
+        setupOverlay.classList.add('hidden');
+        winnerOverlay.classList.add('hidden');
+        currentPlayer = 1;
+        scores = { 1: 0, 2: 0 };
+        flipped = [];
+        locked = false;
+        matchedPairs = 0;
+
+        const emojis = SETS[selectedSet].slice(0, pairCount);
+        deck = emojis.concat(emojis).map((emoji, idx) => ({ id: idx, emoji, matched: false }));
+        for (let i = deck.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = deck[i]; deck[i] = deck[j]; deck[j] = tmp;
+        }
+
+        cardsGrid.innerHTML = '';
+        deck.forEach((item, index) => {
+          const card = document.createElement('div');
+          card.className = 'mem-card';
+          card.dataset.index = String(index);
+
+          const back = document.createElement('div');
+          back.className = 'card-face card-back';
+          back.textContent = '?';
+
+          const front = document.createElement('div');
+          front.className = 'card-face card-front';
+          front.textContent = item.emoji;
+
+          card.appendChild(back);
+          card.appendChild(front);
+
+          bindTap(card, () => handleFlip(index, card));
+          cardsGrid.appendChild(card);
+        });
+
+        updateUI();
+        computeGridSizing();
+      }
+
+      function handleFlip(index, el) {
+        if (locked) return;
+        const item = deck[index];
+        if (!item || item.matched) return;
+        if (flipped.some((f) => f.index === index)) return;
+
+        el.classList.add('flipped');
+        flipped.push({ index, item, el });
+
+        if (flipped.length < 2) return;
+
+        locked = true;
+        const [a, b] = flipped;
+        if (a.item.emoji === b.item.emoji) {
+          a.item.matched = true;
+          b.item.matched = true;
+          const byCls = currentPlayer === 1 ? 'by-p1' : 'by-p2';
+          setTimeout(() => {
+            a.el.classList.add('matched', byCls);
+            b.el.classList.add('matched', byCls);
+            scores[currentPlayer] += 1;
+            matchedPairs += 1;
+            flipped = [];
+            locked = false;
+            updateUI();
+
+            if (matchedPairs >= pairCount) {
+              setTimeout(showWinner, 450);
+            }
+          }, 280);
+        } else {
+          setTimeout(() => {
+            a.el.classList.remove('flipped');
+            b.el.classList.remove('flipped');
+            flipped = [];
+            currentPlayer = currentPlayer === 1 ? 2 : 1;
+            locked = false;
+            updateUI();
+          }, 900);
+        }
+      }
+
+      function showWinner() {
+        if (scores[1] > scores[2]) {
+          winnerTitle.textContent = 'SPIELER 1 (BLAU) GEWINNT!';
+          winnerTitle.style.color = '#00d4ff';
+        } else if (scores[2] > scores[1]) {
+          winnerTitle.textContent = 'SPIELER 2 (ROT) GEWINNT!';
+          winnerTitle.style.color = '#ff3355';
+        } else {
+          winnerTitle.textContent = 'UNENTSCHIEDEN!';
+          winnerTitle.style.color = '#ffcc00';
+        }
+        winnerDesc.textContent = `Endstand: ${scores[1]} : ${scores[2]} Paare`;
+        winnerOverlay.classList.remove('hidden');
+      }
+
+      document.querySelectorAll('.set-card').forEach((card) => {
+        bindTap(card, () => {
+          selectedSet = card.dataset.set;
+          document.querySelectorAll('.set-card').forEach((c) => c.classList.toggle('selected', c === card));
+        });
+      });
+
+      document.querySelectorAll('.size-btn').forEach((btn) => {
+        bindTap(btn, () => {
+          pairCount = Number(btn.dataset.pairs);
+          document.querySelectorAll('.size-btn').forEach((b) => b.classList.toggle('selected', b === btn));
+        });
+      });
+
+      bindTap(document.getElementById('startBtn'), startGame);
+      bindTap(document.getElementById('restartBtn'), startGame);
+      bindTap(document.getElementById('againBtn'), startGame);
+      bindTap(document.getElementById('setBtn'), () => {
+        winnerOverlay.classList.add('hidden');
+        setupOverlay.classList.remove('hidden');
+      });
+      bindTap(document.getElementById('changeSetBtn'), () => {
+        winnerOverlay.classList.add('hidden');
+        setupOverlay.classList.remove('hidden');
+      });
+      bindTap(document.getElementById('menuBtn'), () => { window.location.href = '../index.html'; });
+      bindTap(document.getElementById('setupMenuBtn'), () => { window.location.href = '../index.html'; });
+      bindTap(document.getElementById('winMenuBtn'), () => { window.location.href = '../index.html'; });
+
+      window.addEventListener('resize', computeGridSizing);
+      window.addEventListener('orientationchange', () => setTimeout(computeGridSizing, 100));
+    })();
+  </script>
+</body>
+</html>

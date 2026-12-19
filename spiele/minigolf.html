@@ -1,0 +1,752 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Mini-Golf – Neon Arcade Duo</title>
+  <style>
+    :root {
+      --bg-deep: #070913;
+      --bg-panel: rgba(16, 22, 42, 0.92);
+      --border-glass: rgba(255, 255, 255, 0.14);
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --p1: #00d4ff;
+      --p2: #ff3355;
+      --neon-green: #00ff88;
+      --neon-gold: #ffcc00;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      touch-action: none;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100vh; height: 100dvh;
+      overflow: hidden; position: fixed; inset: 0; overscroll-behavior: none;
+      background: var(--bg-deep); color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", system-ui, sans-serif;
+    }
+
+    .app {
+      width: 100%; height: 100%;
+      display: flex; flex-direction: column;
+      padding:
+        max(8px, env(safe-area-inset-top))
+        max(14px, env(safe-area-inset-right))
+        max(10px, env(safe-area-inset-bottom))
+        max(14px, env(safe-area-inset-left));
+      gap: 8px;
+    }
+
+    .top-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-shrink: 0;
+    }
+
+    .hud-btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-height: 44px; padding: 0 14px; border-radius: 12px;
+      border: 1px solid var(--border-glass); background: var(--bg-panel);
+      color: var(--text-main); text-decoration: none;
+      font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap;
+    }
+    .hud-btn:active { transform: scale(0.95); }
+
+    .hud-info {
+      display: flex; align-items: center; gap: 10px;
+      padding: 0 16px; min-height: 44px; border-radius: 13px;
+      background: var(--bg-panel); border: 1.5px solid var(--border-glass);
+      font-size: 14px; font-weight: 900; white-space: nowrap;
+    }
+    .hud-info.p1 { border-color: var(--p1); box-shadow: 0 0 16px rgba(0,212,255,0.28); }
+    .hud-info.p2 { border-color: var(--p2); box-shadow: 0 0 16px rgba(255,51,85,0.28); }
+    .c1 { color: var(--p1); }
+    .c2 { color: var(--p2); }
+    .cg { color: var(--neon-gold); }
+
+    .stage {
+      flex: 1; min-height: 0;
+      display: flex; align-items: center; justify-content: center;
+    }
+
+    #golfCanvas { display: block; border-radius: 18px; cursor: grab; }
+
+    .hint-bar {
+      text-align: center; font-size: 12px; font-weight: 700; color: var(--text-muted);
+      letter-spacing: 0.05em; flex-shrink: 0;
+    }
+
+    .overlay {
+      position: fixed; inset: 0; z-index: 40;
+      display: flex; align-items: center; justify-content: center; padding: 20px;
+      background: rgba(6, 8, 18, 0.82);
+      backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+    }
+    .overlay.hidden { display: none; }
+
+    .modal {
+      width: min(500px, 92vw); padding: 28px; border-radius: 26px; text-align: center;
+      background: linear-gradient(160deg, #161f40, #0a0f22);
+      border: 2px solid var(--border-glass);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.82);
+    }
+    .modal h1 { margin: 0 0 8px; font-size: clamp(24px, 3.8vw, 34px); font-weight: 900; }
+    .modal p { margin: 0 0 16px; font-size: 15px; color: #cbd5e1; line-height: 1.48; }
+
+    .score-table {
+      width: 100%; border-collapse: collapse; margin-bottom: 20px;
+      font-family: ui-monospace, "SF Mono", Consolas, monospace; font-size: 15px; font-weight: 800;
+    }
+    .score-table th, .score-table td {
+      padding: 8px 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .score-table th { color: var(--text-muted); font-size: 12px; text-transform: uppercase; }
+
+    .btn-row { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-height: 50px; padding: 0 24px; border-radius: 14px; border: none;
+      font-size: 15px; font-weight: 900; cursor: pointer; text-decoration: none;
+    }
+    .btn-primary { background: linear-gradient(135deg, var(--neon-green), #00b86b); color: #031f13; }
+    .btn-sec { background: rgba(255, 255, 255, 0.09); border: 1px solid var(--border-glass); color: var(--text-main); }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="top-bar">
+      <a id="menuBtn" class="hud-btn" href="../index.html">← Menü</a>
+      <div id="hudInfo" class="hud-info p1" aria-live="polite">
+        <span class="cg" id="courseLbl">Kurs 1/3</span>
+        <span style="color:#64748b">|</span>
+        <span class="c1">Blau: <span id="tot1">0</span></span>
+        <span class="c2">Rot: <span id="tot2">0</span></span>
+        <span style="color:#64748b">|</span>
+        <span id="turnLbl" class="c1">Blau am Zug</span>
+      </div>
+      <button id="restartBtn" class="hud-btn" type="button">↻ Neustart</button>
+    </header>
+
+    <main id="stage" class="stage">
+      <canvas id="golfCanvas" aria-label="Mini-Golf Kurs"></canvas>
+    </main>
+
+    <div id="hintBar" class="hint-bar">Ziehe irgendwo nach hinten und lass los, um den Ball zu schlagen • Weniger Schläge nach 3 Kursen gewinnt!</div>
+  </div>
+
+  <div id="overlay" class="overlay hidden">
+    <div class="modal">
+      <h1 id="modalTitle">KURS GESCHAFFT!</h1>
+      <p id="modalDesc"></p>
+      <table class="score-table" id="scoreTable">
+        <thead>
+          <tr><th>Spieler</th><th>Kurs 1</th><th>Kurs 2</th><th>Kurs 3</th><th>Gesamt</th></tr>
+        </thead>
+        <tbody id="scoreTbody"></tbody>
+      </table>
+      <div class="btn-row">
+        <button id="modalActionBtn" class="btn btn-primary" type="button">Nächster Kurs →</button>
+        <a id="overMenuBtn" class="btn btn-sec" href="../index.html">← Zum Menü</a>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      ['gesturestart', 'gesturechange', 'gestureend', 'dblclick'].forEach((evt) => {
+        document.addEventListener(evt, (e) => e.preventDefault(), { passive: false });
+      });
+      document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+
+      function bindTap(el, handler) {
+        let lastTouch = 0;
+        el.addEventListener('touchstart', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          lastTouch = Date.now();
+          handler(e);
+        }, { passive: false });
+        el.addEventListener('click', (e) => {
+          if (Date.now() - lastTouch < 500) { e.preventDefault(); return; }
+          handler(e);
+        });
+      }
+
+      const LW = 960;
+      const LH = 540;
+      const BALL_R = 13;
+      const HOLE_R = 22;
+      const MAX_PULL = 155;
+      const MIN_PULL = 12;
+      const POWER_MULT = 5.9;
+      const MAX_STROKES = 12;
+
+      const COURSES = [
+        {
+          name: 'Neon-Schikane',
+          tee: { x: 110, y: 270 },
+          hole: { x: 850, y: 270 },
+          walls: [
+            { x: 310, y: 40,  w: 28, h: 280 },
+            { x: 560, y: 220, w: 28, h: 280 }
+          ],
+          bumpers: [
+            { x: 445, y: 120, r: 26 },
+            { x: 720, y: 410, r: 28 }
+          ],
+          sands: [],
+          boosts: [],
+          movers: []
+        },
+        {
+          name: 'Sand & Bande',
+          tee: { x: 105, y: 430 },
+          hole: { x: 845, y: 115 },
+          walls: [
+            { x: 250, y: 160, w: 30, h: 340 },
+            { x: 250, y: 160, w: 250, h: 28 },
+            { x: 640, y: 40,  w: 30, h: 290 }
+          ],
+          bumpers: [
+            { x: 480, y: 380, r: 30 }
+          ],
+          sands: [
+            { x: 315, y: 220, w: 185, h: 125 },
+            { x: 695, y: 260, w: 185, h: 145 }
+          ],
+          boosts: [],
+          movers: []
+        },
+        {
+          name: 'Pendel-Arena',
+          tee: { x: 105, y: 270 },
+          hole: { x: 855, y: 270 },
+          walls: [
+            { x: 440, y: 205, w: 80, h: 130 },
+            { x: 690, y: 40,  w: 28, h: 155 },
+            { x: 690, y: 345, w: 28, h: 155 }
+          ],
+          bumpers: [
+            { x: 290, y: 120, r: 28 },
+            { x: 290, y: 420, r: 28 }
+          ],
+          sands: [
+            { x: 545, y: 110, w: 115, h: 90 },
+            { x: 545, y: 340, w: 115, h: 90 }
+          ],
+          boosts: [
+            { x: 190, y: 245, w: 140, h: 50, fx: 580, fy: 0 }
+          ],
+          movers: [
+            { x: 745, y: 220, w: 24, h: 105, minY: 60, maxY: 375, speed: 125, dir: 1 }
+          ]
+        }
+      ];
+
+      const stage = document.getElementById('stage');
+      const canvas = document.getElementById('golfCanvas');
+      const ctx = canvas.getContext('2d');
+      const hudInfo = document.getElementById('hudInfo');
+      const courseLbl = document.getElementById('courseLbl');
+      const tot1El = document.getElementById('tot1');
+      const tot2El = document.getElementById('tot2');
+      const turnLbl = document.getElementById('turnLbl');
+      const hintBar = document.getElementById('hintBar');
+      const overlay = document.getElementById('overlay');
+      const modalTitle = document.getElementById('modalTitle');
+      const modalDesc = document.getElementById('modalDesc');
+      const scoreTbody = document.getElementById('scoreTbody');
+      const modalActionBtn = document.getElementById('modalActionBtn');
+
+      let scale = 1, dpr = 1;
+      let courseIdx = 0;
+      let course = COURSES[0];
+      let currentTurn = 1;
+      let phase = 'AIM'; // 'AIM' | 'MOVING' | 'SUMMARY' | 'FINAL'
+      let holeStrokes = [[0, 0, 0], [0, 0, 0]]; // [playerIdx][courseIdx]
+      let balls = {};
+      let particles = [];
+      let drag = null;
+      let moveTime = 0;
+      let moversState = [];
+
+      function totalStrokes(p) {
+        return holeStrokes[p - 1].reduce((a, b) => a + b, 0);
+      }
+
+      function setupCourse(idx) {
+        courseIdx = idx;
+        course = COURSES[idx];
+        moversState = course.movers.map((m) => Object.assign({}, m));
+        balls = {
+          1: { x: course.tee.x, y: course.tee.y - 16, vx: 0, vy: 0, sunk: false },
+          2: { x: course.tee.x, y: course.tee.y + 16, vx: 0, vy: 0, sunk: false }
+        };
+        currentTurn = 1;
+        phase = 'AIM';
+        drag = null;
+        overlay.classList.add('hidden');
+        updateHUD();
+      }
+
+      function resetMatch() {
+        holeStrokes = [[0, 0, 0], [0, 0, 0]];
+        particles = [];
+        setupCourse(0);
+      }
+
+      function updateHUD() {
+        courseLbl.textContent = `Kurs ${courseIdx + 1}/3: ${course.name}`;
+        tot1El.textContent = String(totalStrokes(1));
+        tot2El.textContent = String(totalStrokes(2));
+        hudInfo.classList.toggle('p1', currentTurn === 1);
+        hudInfo.classList.toggle('p2', currentTurn === 2);
+        turnLbl.className = currentTurn === 1 ? 'c1' : 'c2';
+        turnLbl.textContent = currentTurn === 1 ? 'Blau am Zug' : 'Rot am Zug';
+      }
+
+      function resizeCanvas() {
+        const rect = stage.getBoundingClientRect();
+        scale = Math.min(rect.width / LW, rect.height / LH);
+        const w = Math.floor(LW * scale);
+        const h = Math.floor(LH * scale);
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+        canvas.style.width = w + 'px';
+        canvas.style.height = h + 'px';
+        ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
+      }
+
+      function clientToLogical(cx, cy) {
+        const rect = canvas.getBoundingClientRect();
+        return { x: (cx - rect.left) / scale, y: (cy - rect.top) / scale };
+      }
+
+      function spawnParticles(x, y, color, count) {
+        for (let i = 0; i < count; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const sp = 50 + Math.random() * 200;
+          particles.push({
+            x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+            life: 0.3 + Math.random() * 0.4, maxLife: 0.7,
+            size: 3 + Math.random() * 3, color
+          });
+        }
+      }
+
+      function startAim(x, y, id) {
+        if (phase !== 'AIM') return;
+        drag = { startX: x, startY: y, curX: x, curY: y, id };
+      }
+
+      function releaseAim() {
+        if (!drag || phase !== 'AIM') { drag = null; return; }
+        const dx = drag.startX - drag.curX;
+        const dy = drag.startY - drag.curY;
+        const dist = Math.hypot(dx, dy);
+        drag = null;
+        if (dist < MIN_PULL) return;
+
+        const clamped = Math.min(MAX_PULL, dist);
+        const nx = dx / dist, ny = dy / dist;
+        const b = balls[currentTurn];
+        b.vx = nx * clamped * POWER_MULT;
+        b.vy = ny * clamped * POWER_MULT;
+        holeStrokes[currentTurn - 1][courseIdx] += 1;
+        phase = 'MOVING';
+        moveTime = 0;
+        updateHUD();
+      }
+
+      canvas.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        const t = e.changedTouches[0];
+        if (!t) return;
+        const p = clientToLogical(t.clientX, t.clientY);
+        startAim(p.x, p.y, t.identifier);
+      }, { passive: false });
+
+      canvas.addEventListener('touchmove', (e) => {
+        e.preventDefault();
+        if (!drag) return;
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          const t = e.changedTouches[i];
+          if (t.identifier === drag.id) {
+            const p = clientToLogical(t.clientX, t.clientY);
+            drag.curX = p.x; drag.curY = p.y;
+          }
+        }
+      }, { passive: false });
+
+      canvas.addEventListener('touchend', (e) => {
+        e.preventDefault();
+        if (drag) releaseAim();
+      }, { passive: false });
+
+      let mDown = false;
+      canvas.addEventListener('mousedown', (e) => {
+        mDown = true;
+        const p = clientToLogical(e.clientX, e.clientY);
+        startAim(p.x, p.y, -1);
+      });
+      window.addEventListener('mousemove', (e) => {
+        if (!mDown || !drag) return;
+        const p = clientToLogical(e.clientX, e.clientY);
+        drag.curX = p.x; drag.curY = p.y;
+      });
+      window.addEventListener('mouseup', () => {
+        if (mDown) { mDown = false; releaseAim(); }
+      });
+
+      function collideRect(b, rect) {
+        const cx = Math.max(rect.x, Math.min(b.x, rect.x + rect.w));
+        const cy = Math.max(rect.y, Math.min(b.y, rect.y + rect.h));
+        const dx = b.x - cx;
+        const dy = b.y - cy;
+        const d2 = dx * dx + dy * dy;
+        if (d2 >= b.r * b.r) return;
+        if (d2 < 0.0001) return;
+        const d = Math.sqrt(d2);
+        const nx = dx / d, ny = dy / d;
+        b.x = cx + nx * b.r;
+        b.y = cy + ny * b.r;
+        const vn = b.vx * nx + b.vy * ny;
+        if (vn < 0) {
+          b.vx -= 1.78 * vn * nx;
+          b.vy -= 1.78 * vn * ny;
+          spawnParticles(cx, cy, '#94a3b8', 4);
+        }
+      }
+
+      function renderScoreTable() {
+        scoreTbody.innerHTML = '';
+        [1, 2].forEach((p) => {
+          const tr = document.createElement('tr');
+          tr.style.color = p === 1 ? '#00d4ff' : '#ff3355';
+          const vals = holeStrokes[p - 1].map((v, i) => i <= courseIdx ? String(v) : '-');
+          tr.innerHTML = `<td>Spieler ${p}</td><td>${vals[0]}</td><td>${vals[1]}</td><td>${vals[2]}</td><td>${totalStrokes(p)}</td>`;
+          scoreTbody.appendChild(tr);
+        });
+      }
+
+      function finishCourse() {
+        renderScoreTable();
+        if (courseIdx < COURSES.length - 1) {
+          phase = 'SUMMARY';
+          modalTitle.textContent = `KURS ${courseIdx + 1} BEENDET!`;
+          modalTitle.style.color = '#00ff88';
+          modalDesc.textContent = `Beide Bälle sind im Loch! Bereit für Kurs ${courseIdx + 2}: ${COURSES[courseIdx + 1].name}?`;
+          modalActionBtn.textContent = `Kurs ${courseIdx + 2} starten →`;
+        } else {
+          phase = 'FINAL';
+          const s1 = totalStrokes(1);
+          const s2 = totalStrokes(2);
+          if (s1 < s2) {
+            modalTitle.textContent = 'SPIELER 1 (BLAU) GEWINNT!';
+            modalTitle.style.color = '#00d4ff';
+          } else if (s2 < s1) {
+            modalTitle.textContent = 'SPIELER 2 (ROT) GEWINNT!';
+            modalTitle.style.color = '#ff3355';
+          } else {
+            modalTitle.textContent = 'UNENTSCHIEDEN!';
+            modalTitle.style.color = '#ffcc00';
+          }
+          modalDesc.textContent = `Endstand nach 3 Kursen: Blau ${s1} Schläge vs. Rot ${s2} Schläge`;
+          modalActionBtn.textContent = 'Nochmal spielen';
+        }
+        overlay.classList.remove('hidden');
+      }
+
+      function nextTurn() {
+        const b1 = balls[1];
+        const b2 = balls[2];
+        if (b1.sunk && b2.sunk) {
+          finishCourse();
+          return;
+        }
+        const other = currentTurn === 1 ? 2 : 1;
+        if (!balls[other].sunk) currentTurn = other;
+        phase = 'AIM';
+        updateHUD();
+      }
+
+      function update(dt) {
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.x += p.vx * dt; p.y += p.vy * dt;
+          p.life -= dt;
+          if (p.life <= 0) particles.splice(i, 1);
+        }
+
+        // Moving obstacles animate continuously
+        for (const m of moversState) {
+          m.y += m.speed * m.dir * dt;
+          if (m.y < m.minY) { m.y = m.minY; m.dir = 1; }
+          if (m.y > m.maxY) { m.y = m.maxY; m.dir = -1; }
+        }
+
+        if (phase !== 'MOVING') return;
+
+        moveTime += dt;
+        const b = Object.assign(balls[currentTurn], { r: BALL_R });
+        const subSteps = 4;
+        const subDt = dt / subSteps;
+
+        for (let s = 0; s < subSteps; s++) {
+          b.x += b.vx * subDt;
+          b.y += b.vy * subDt;
+
+          // Surface friction (sand slows strongly)
+          let inSand = false;
+          for (const sd of course.sands) {
+            if (b.x > sd.x && b.x < sd.x + sd.w && b.y > sd.y && b.y < sd.y + sd.h) {
+              inSand = true; break;
+            }
+          }
+          const damp = Math.pow(inSand ? 0.925 : 0.984, subDt * 60);
+          b.vx *= damp;
+          b.vy *= damp;
+
+          // Speed boost pads
+          for (const bo of course.boosts) {
+            if (b.x > bo.x && b.x < bo.x + bo.w && b.y > bo.y && b.y < bo.y + bo.h) {
+              b.vx += bo.fx * subDt * 2.2;
+              b.vy += bo.fy * subDt * 2.2;
+            }
+          }
+
+          // Outer frame walls (40px margin)
+          if (b.x - b.r < 40) { b.x = 40 + b.r; b.vx = Math.abs(b.vx) * 0.8; }
+          if (b.x + b.r > LW - 40) { b.x = LW - 40 - b.r; b.vx = -Math.abs(b.vx) * 0.8; }
+          if (b.y - b.r < 40) { b.y = 40 + b.r; b.vy = Math.abs(b.vy) * 0.8; }
+          if (b.y + b.r > LH - 40) { b.y = LH - 40 - b.r; b.vy = -Math.abs(b.vy) * 0.8; }
+
+          for (const w of course.walls) collideRect(b, w);
+          for (const m of moversState) collideRect(b, m);
+
+          for (const bm of course.bumpers) {
+            const dx = b.x - bm.x, dy = b.y - bm.y;
+            const d = Math.hypot(dx, dy);
+            const minD = b.r + bm.r;
+            if (d > 0.001 && d < minD) {
+              const nx = dx / d, ny = dy / d;
+              b.x = bm.x + nx * minD;
+              b.y = bm.y + ny * minD;
+              const vn = b.vx * nx + b.vy * ny;
+              if (vn < 0) {
+                b.vx -= 2.05 * vn * nx;
+                b.vy -= 2.05 * vn * ny;
+                spawnParticles(bm.x + nx * bm.r, bm.y + ny * bm.r, '#ffcc00', 8);
+              }
+            }
+          }
+
+          // Hole check
+          const hd = Math.hypot(b.x - course.hole.x, b.y - course.hole.y);
+          if (hd < HOLE_R && Math.hypot(b.vx, b.vy) < 420) {
+            b.sunk = true;
+            b.vx = 0; b.vy = 0;
+            b.x = course.hole.x; b.y = course.hole.y;
+            spawnParticles(course.hole.x, course.hole.y, '#00ff88', 28);
+            hintBar.textContent = `⛳ Spieler ${currentTurn} eingelocht in ${holeStrokes[currentTurn - 1][courseIdx]} Schlägen!`;
+            nextTurn();
+            return;
+          }
+        }
+
+        if (Math.hypot(b.vx, b.vy) < 12 || moveTime > 7) {
+          b.vx = 0; b.vy = 0;
+          if (holeStrokes[currentTurn - 1][courseIdx] >= MAX_STROKES) {
+            b.sunk = true;
+            hintBar.textContent = `Spieler ${currentTurn} erreicht Schlaglimit (${MAX_STROKES}).`;
+          }
+          nextTurn();
+        }
+      }
+
+      function draw() {
+        ctx.fillStyle = '#070913';
+        ctx.fillRect(0, 0, LW, LH);
+
+        // Course turf
+        ctx.fillStyle = '#0a261f';
+        ctx.fillRect(40, 40, LW - 80, LH - 80);
+
+        // Sand bunkers
+        for (const sd of course.sands) {
+          ctx.fillStyle = 'rgba(234, 179, 8, 0.32)';
+          ctx.strokeStyle = 'rgba(250, 204, 21, 0.65)';
+          ctx.lineWidth = 2;
+          ctx.fillRect(sd.x, sd.y, sd.w, sd.h);
+          ctx.strokeRect(sd.x, sd.y, sd.w, sd.h);
+        }
+
+        // Boost pads
+        for (const bo of course.boosts) {
+          ctx.fillStyle = 'rgba(0, 255, 136, 0.22)';
+          ctx.strokeStyle = '#00ff88';
+          ctx.lineWidth = 2;
+          ctx.fillRect(bo.x, bo.y, bo.w, bo.h);
+          ctx.strokeRect(bo.x, bo.y, bo.w, bo.h);
+          ctx.fillStyle = '#00ff88';
+          ctx.font = '900 22px -apple-system, system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('▶ ▶ ▶', bo.x + bo.w / 2, bo.y + bo.h / 2);
+        }
+
+        // Tee marker
+        ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(course.tee.x, course.tee.y, 26, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Hole cup
+        ctx.save();
+        ctx.fillStyle = '#02040a';
+        ctx.strokeStyle = '#00ff88';
+        ctx.lineWidth = 3.5;
+        ctx.shadowColor = '#00ff88';
+        ctx.shadowBlur = 16;
+        ctx.beginPath();
+        ctx.arc(course.hole.x, course.hole.y, HOLE_R, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        // Flag
+        ctx.fillStyle = '#ffcc00';
+        ctx.fillRect(course.hole.x - 1.5, course.hole.y - 36, 3, 36);
+        ctx.beginPath();
+        ctx.moveTo(course.hole.x + 1, course.hole.y - 36);
+        ctx.lineTo(course.hole.x + 22, course.hole.y - 28);
+        ctx.lineTo(course.hole.x + 1, course.hole.y - 20);
+        ctx.closePath();
+        ctx.fill();
+
+        // Walls & Movers
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(40, 40, LW - 80, LH - 80);
+
+        for (const w of course.walls) {
+          ctx.fillStyle = '#1d2b53';
+          ctx.strokeStyle = '#60a5fa';
+          ctx.lineWidth = 2.5;
+          ctx.fillRect(w.x, w.y, w.w, w.h);
+          ctx.strokeRect(w.x, w.y, w.w, w.h);
+        }
+        for (const m of moversState) {
+          ctx.save();
+          ctx.fillStyle = '#ff3355';
+          ctx.shadowColor = '#ff3355';
+          ctx.shadowBlur = 12;
+          ctx.fillRect(m.x, m.y, m.w, m.h);
+          ctx.restore();
+        }
+
+        // Bumpers
+        for (const bm of course.bumpers) {
+          ctx.save();
+          ctx.fillStyle = '#3b1d5e';
+          ctx.strokeStyle = '#c04dff';
+          ctx.lineWidth = 3.5;
+          ctx.shadowColor = '#c04dff';
+          ctx.shadowBlur = 12;
+          ctx.beginPath();
+          ctx.arc(bm.x, bm.y, bm.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Aim arrow
+        if (drag && phase === 'AIM') {
+          const activeBall = balls[currentTurn];
+          const dx = drag.startX - drag.curX;
+          const dy = drag.startY - drag.curY;
+          const dist = Math.hypot(dx, dy);
+          if (dist >= MIN_PULL) {
+            const clamped = Math.min(MAX_PULL, dist);
+            const nx = dx / dist, ny = dy / dist;
+            ctx.save();
+            ctx.strokeStyle = currentTurn === 1 ? '#00d4ff' : '#ff3355';
+            ctx.lineWidth = 4;
+            ctx.setLineDash([8, 7]);
+            ctx.beginPath();
+            ctx.moveTo(activeBall.x, activeBall.y);
+            ctx.lineTo(activeBall.x + nx * clamped * 1.35, activeBall.y + ny * clamped * 1.35);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.restore();
+          }
+        }
+
+        // Draw balls (inactive is translucent non-colliding marker)
+        [1, 2].forEach((p) => {
+          const b = balls[p];
+          if (b.sunk) return;
+          const active = p === currentTurn;
+          ctx.save();
+          ctx.globalAlpha = active ? 1 : 0.45;
+          ctx.fillStyle = p === 1 ? '#00d4ff' : '#ff3355';
+          ctx.shadowColor = p === 1 ? '#00d4ff' : '#ff3355';
+          ctx.shadowBlur = active ? 16 : 4;
+          ctx.beginPath();
+          ctx.arc(b.x, b.y, BALL_R, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = active ? 2.5 : 1;
+          ctx.stroke();
+          ctx.restore();
+        });
+
+        // Particles
+        for (const p of particles) {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      bindTap(document.getElementById('menuBtn'), () => { window.location.href = '../index.html'; });
+      bindTap(document.getElementById('overMenuBtn'), () => { window.location.href = '../index.html'; });
+      bindTap(document.getElementById('restartBtn'), resetMatch);
+      bindTap(modalActionBtn, () => {
+        if (phase === 'SUMMARY') setupCourse(courseIdx + 1);
+        else resetMatch();
+      });
+
+      resizeCanvas();
+      resetMatch();
+      window.addEventListener('resize', resizeCanvas);
+      window.addEventListener('orientationchange', () => setTimeout(resizeCanvas, 100));
+
+      let lastTime = performance.now();
+      function loop(now) {
+        const dt = Math.min((now - lastTime) / 1000, 0.033);
+        lastTime = now;
+        update(dt);
+        draw();
+        requestAnimationFrame(loop);
+      }
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>

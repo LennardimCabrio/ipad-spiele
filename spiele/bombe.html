@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Bomben-Ticken – Neon Arcade Duo</title>
+  <style>
+    :root {
+      --bg-deep: #070913;
+      --border-glass: rgba(255, 255, 255, 0.14);
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --p1: #00d4ff;
+      --p2: #ff3355;
+      --neon-gold: #ffcc00;
+      --neon-green: #00ff88;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      touch-action: none;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100vh; height: 100dvh;
+      overflow: hidden; position: fixed; inset: 0; overscroll-behavior: none;
+      background: var(--bg-deep); color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", system-ui, sans-serif;
+    }
+
+    .top-hud {
+      position: fixed;
+      top: max(8px, env(safe-area-inset-top));
+      left: 50%; transform: translateX(-50%);
+      z-index: 30;
+      display: flex; align-items: center; gap: 10px;
+      padding: 5px 10px; border-radius: 16px;
+      background: rgba(10, 14, 28, 0.92);
+      border: 1px solid var(--border-glass);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+      white-space: nowrap;
+    }
+
+    .hud-btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-height: 44px; padding: 0 14px; border-radius: 12px;
+      border: 1px solid var(--border-glass); background: rgba(255, 255, 255, 0.07);
+      color: var(--text-main); text-decoration: none;
+      font-size: 13px; font-weight: 700; cursor: pointer;
+    }
+    .hud-btn:active { transform: scale(0.95); }
+
+    .score-pill {
+      display: inline-flex; align-items: center; gap: 10px;
+      padding: 0 14px; min-height: 44px; border-radius: 12px;
+      background: rgba(7, 9, 19, 0.78); border: 1px solid rgba(255, 255, 255, 0.12);
+      font-weight: 900; font-size: 14px;
+    }
+    .num { font-family: ui-monospace, "SF Mono", Consolas, monospace; font-size: 22px; }
+    .c1 { color: var(--p1); }
+    .c2 { color: var(--p2); }
+
+    .arena {
+      width: 100%; height: 100%;
+      display: grid; grid-template-columns: 1fr 1fr;
+    }
+
+    .divider {
+      position: fixed; top: 0; bottom: 0; left: 50%; width: 3px;
+      transform: translateX(-50%); background: rgba(255, 255, 255, 0.16); z-index: 5;
+      pointer-events: none;
+    }
+
+    .half {
+      position: relative;
+      display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+      padding:
+        max(74px, calc(env(safe-area-inset-top) + 64px))
+        clamp(14px, 3vw, 36px)
+        max(20px, env(safe-area-inset-bottom))
+        clamp(14px, 3vw, 36px);
+      gap: 14px;
+      overflow: hidden;
+      transition: background 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .half-p1 { background: radial-gradient(circle at 30% 50%, rgba(0, 212, 255, 0.14), #070b18 75%); }
+    .half-p2 { background: radial-gradient(circle at 70% 50%, rgba(255, 51, 85, 0.14), #180812 75%); }
+
+    .half.has-bomb {
+      box-shadow: inset 0 0 80px rgba(255, 106, 0, 0.36);
+    }
+    .half.has-bomb.urgent {
+      animation: urgentPulse 0.38s ease-in-out infinite alternate;
+    }
+    @keyframes urgentPulse {
+      from { box-shadow: inset 0 0 60px rgba(255, 51, 85, 0.32); }
+      to   { box-shadow: inset 0 0 110px rgba(255, 51, 85, 0.72); }
+    }
+
+    .half.boom {
+      background: radial-gradient(circle at center, #ffae00 0%, #ff3355 55%, #3d050f 100%) !important;
+    }
+
+    .player-header {
+      text-align: center;
+    }
+    .p-label {
+      font-size: clamp(18px, 2.2vw, 24px); font-weight: 900; letter-spacing: 0.08em; text-transform: uppercase;
+    }
+    .half-p1 .p-label { color: var(--p1); }
+    .half-p2 .p-label { color: var(--p2); }
+
+    .bomb-badge {
+      display: inline-flex; align-items: center; justify-content: center;
+      font-size: clamp(48px, 7vw, 76px);
+      line-height: 1;
+      transition: transform 0.15s ease, opacity 0.15s ease;
+    }
+    .bomb-badge.ticking {
+      animation: bombBeat 0.55s ease-in-out infinite alternate;
+    }
+    .bomb-badge.urgent {
+      animation: bombBeat 0.2s ease-in-out infinite alternate;
+    }
+    @keyframes bombBeat {
+      from { transform: scale(0.92) rotate(-5deg); filter: drop-shadow(0 0 10px rgba(255, 136, 0, 0.6)); }
+      to   { transform: scale(1.14) rotate(5deg); filter: drop-shadow(0 0 28px rgba(255, 51, 85, 0.95)); }
+    }
+
+    .task-panel {
+      width: 100%; max-width: 440px;
+      flex: 1; min-height: 0;
+      display: flex; flex-direction: column; justify-content: center; gap: 14px;
+    }
+
+    .task-prompt {
+      padding: 14px 16px; border-radius: 18px; text-align: center;
+      background: rgba(9, 13, 27, 0.92);
+      border: 2px solid rgba(255, 204, 0, 0.5);
+      font-size: clamp(18px, 2.4vw, 26px); font-weight: 900;
+      min-height: 70px;
+      display: flex; align-items: center; justify-content: center;
+    }
+
+    .task-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
+    }
+
+    .task-grid.shake {
+      animation: shakeX 0.28s ease;
+    }
+    @keyframes shakeX {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-8px); }
+      75% { transform: translateX(8px); }
+    }
+
+    .ans-btn {
+      min-height: clamp(78px, 14vh, 118px);
+      border-radius: 18px;
+      border: 2px solid rgba(255, 255, 255, 0.2);
+      background: rgba(18, 26, 52, 0.95);
+      color: #f8fafc;
+      font-size: clamp(24px, 3.4vw, 38px);
+      font-weight: 900;
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+    }
+    .ans-btn:active { transform: scale(0.94); }
+    .ans-btn.color-red    { background: #e11d48; border-color: #fda4af; color: #fff; }
+    .ans-btn.color-blue   { background: #0284c7; border-color: #7dd3fc; color: #fff; }
+    .ans-btn.color-green  { background: #059669; border-color: #6ee7b7; color: #fff; }
+    .ans-btn.color-yellow { background: #eab308; border-color: #fef08a; color: #1c1200; }
+
+    .waiting-panel {
+      flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; gap: 12px; opacity: 0.6;
+    }
+    .waiting-title { font-size: clamp(20px, 2.5vw, 28px); font-weight: 900; }
+    .waiting-sub { font-size: 15px; color: #cbd5e1; max-width: 280px; }
+
+    .lock-msg {
+      min-height: 24px; font-size: 14px; font-weight: 800; color: #ff6b81; text-align: center;
+    }
+
+    .hidden { display: none !important; }
+
+    .overlay {
+      position: fixed; inset: 0; z-index: 40;
+      display: flex; align-items: center; justify-content: center; padding: 20px;
+      background: rgba(6, 8, 18, 0.84);
+      backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+    }
+    .modal {
+      width: min(490px, 92vw); padding: 28px; border-radius: 26px; text-align: center;
+      background: linear-gradient(160deg, #161f40, #0a0f22);
+      border: 2px solid var(--border-glass);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.82);
+    }
+    .modal h1 { margin: 0 0 10px; font-size: clamp(26px, 4vw, 38px); font-weight: 900; }
+    .modal p { margin: 0 0 20px; font-size: 15px; color: #cbd5e1; line-height: 1.5; }
+    .btn-row { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-height: 50px; padding: 0 24px; border-radius: 14px; border: none;
+      font-size: 15px; font-weight: 900; cursor: pointer; text-decoration: none;
+    }
+    .btn-primary { background: linear-gradient(135deg, var(--neon-gold), #ff6a00); color: #1c1200; }
+    .btn-sec { background: rgba(255, 255, 255, 0.09); border: 1px solid var(--border-glass); color: var(--text-main); }
+  </style>
+</head>
+<body>
+  <nav class="top-hud" aria-label="Spielsteuerung">
+    <a id="menuBtn" class="hud-btn" href="../index.html">← Menü</a>
+    <div class="score-pill" aria-live="polite">
+      <span class="c1">Blau <span id="score1" class="num">0</span></span>
+      <span style="color:#64748b">:</span>
+      <span class="c2"><span id="score2" class="num">0</span> Rot</span>
+      <span style="font-size:11px;color:#94a3b8;">(Sieg bei 3)</span>
+    </div>
+    <button id="restartBtn" class="hud-btn" type="button">↻ Neustart</button>
+  </nav>
+
+  <main class="arena">
+    <!-- Spieler 1 (Blau) -->
+    <section id="half1" class="half half-p1">
+      <div class="player-header">
+        <div class="p-label">Spieler 1 • Blau</div>
+      </div>
+
+      <div id="bomb1" class="bomb-badge hidden">💣</div>
+
+      <div id="task1" class="task-panel hidden">
+        <div id="prompt1" class="task-prompt"></div>
+        <div id="grid1" class="task-grid"></div>
+        <div id="lock1" class="lock-msg"></div>
+      </div>
+
+      <div id="wait1" class="waiting-panel">
+        <div class="waiting-title">😮‍💨 Sicher!</div>
+        <div class="waiting-sub">Die Bombe tickt beim Gegner – mach dich bereit!</div>
+      </div>
+    </section>
+
+    <!-- Spieler 2 (Rot) -->
+    <section id="half2" class="half half-p2">
+      <div class="player-header">
+        <div class="p-label">Spieler 2 • Rot</div>
+      </div>
+
+      <div id="bomb2" class="bomb-badge hidden">💣</div>
+
+      <div id="task2" class="task-panel hidden">
+        <div id="prompt2" class="task-prompt"></div>
+        <div id="grid2" class="task-grid"></div>
+        <div id="lock2" class="lock-msg"></div>
+      </div>
+
+      <div id="wait2" class="waiting-panel">
+        <div class="waiting-title">😮‍💨 Sicher!</div>
+        <div class="waiting-sub">Die Bombe tickt beim Gegner – mach dich bereit!</div>
+      </div>
+    </section>
+  </main>
+
+  <div class="divider"></div>
+
+  <div id="overlay" class="overlay">
+    <div class="modal">
+      <h1 id="modalTitle" style="color:#ffcc00;">BOMBEN-TICKEN</h1>
+      <p id="modalDesc">Ein <strong>verdeckter Countdown</strong> läuft ab! Löse blitzschnell die Mini-Aufgabe auf deiner Seite, um die Bombe sofort zum Gegner zu werfen. Bei wem sie explodiert, verliert die Runde!</p>
+      <div class="btn-row">
+        <button id="modalActionBtn" class="btn btn-primary" type="button">Runde starten</button>
+        <a id="modalMenuBtn" class="btn btn-sec" href="../index.html">← Zum Menü</a>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      ['gesturestart', 'gesturechange', 'gestureend', 'dblclick'].forEach((evt) => {
+        document.addEventListener(evt, (e) => e.preventDefault(), { passive: false });
+      });
+      document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+
+      function bindTap(el, handler) {
+        let lastTouch = 0;
+        el.addEventListener('touchstart', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          lastTouch = Date.now();
+          handler(e);
+        }, { passive: false });
+        el.addEventListener('click', (e) => {
+          if (Date.now() - lastTouch < 500) { e.preventDefault(); return; }
+          handler(e);
+        });
+      }
+
+      const WIN_SCORE = 3;
+      const COLOR_CHOICES = [
+        { label: 'ROT',  cls: 'color-red' },
+        { label: 'BLAU', cls: 'color-blue' },
+        { label: 'GRÜN', cls: 'color-green' },
+        { label: 'GELB', cls: 'color-yellow' }
+      ];
+
+      const score1El = document.getElementById('score1');
+      const score2El = document.getElementById('score2');
+      const overlay = document.getElementById('overlay');
+      const modalTitle = document.getElementById('modalTitle');
+      const modalDesc = document.getElementById('modalDesc');
+      const modalActionBtn = document.getElementById('modalActionBtn');
+
+      const ui = {
+        1: {
+          half: document.getElementById('half1'),
+          bomb: document.getElementById('bomb1'),
+          task: document.getElementById('task1'),
+          prompt: document.getElementById('prompt1'),
+          grid: document.getElementById('grid1'),
+          lock: document.getElementById('lock1'),
+          wait: document.getElementById('wait1')
+        },
+        2: {
+          half: document.getElementById('half2'),
+          bomb: document.getElementById('bomb2'),
+          task: document.getElementById('task2'),
+          prompt: document.getElementById('prompt2'),
+          grid: document.getElementById('grid2'),
+          lock: document.getElementById('lock2'),
+          wait: document.getElementById('wait2')
+        }
+      };
+
+      let scores = { 1: 0, 2: 0 };
+      let phase = 'START'; // 'START' | 'PLAYING' | 'ROUND_END' | 'MATCH_END'
+      let holder = 1;
+      let nextStarter = 1;
+      let remaining = 0;
+      let totalTime = 15;
+      let lockoutUntil = { 1: 0, 2: 0 };
+      let currentTask = null;
+
+      function shuffle(arr) {
+        const a = arr.slice();
+        for (let i = a.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = a[i]; a[i] = a[j]; a[j] = tmp;
+        }
+        return a;
+      }
+
+      function randomTask() {
+        const kind = Math.floor(Math.random() * 4);
+        if (kind === 0 || kind === 1) {
+          // Largest or smallest number
+          const nums = [];
+          while (nums.length < 4) {
+            const n = 2 + Math.floor(Math.random() * 96);
+            if (!nums.includes(n)) nums.push(n);
+          }
+          const isMax = kind === 0;
+          const answer = isMax ? Math.max(...nums) : Math.min(...nums);
+          return {
+            prompt: isMax ? 'Tippe die GRÖSSTE Zahl!' : 'Tippe die KLEINSTE Zahl!',
+            options: shuffle(nums).map((n) => ({ text: String(n), correct: n === answer, cls: '' }))
+          };
+        }
+        if (kind === 2) {
+          // Simple mental math
+          const opRoll = Math.random();
+          let text, ans;
+          if (opRoll < 0.45) {
+            const a = 3 + Math.floor(Math.random() * 18);
+            const b = 3 + Math.floor(Math.random() * 15);
+            text = `${a} + ${b} = ?`; ans = a + b;
+          } else if (opRoll < 0.8) {
+            const a = 12 + Math.floor(Math.random() * 20);
+            const b = 2 + Math.floor(Math.random() * Math.min(12, a - 1));
+            text = `${a} − ${b} = ?`; ans = a - b;
+          } else {
+            const a = 2 + Math.floor(Math.random() * 8);
+            const b = 2 + Math.floor(Math.random() * 7);
+            text = `${a} × ${b} = ?`; ans = a * b;
+          }
+          const opts = [ans];
+          while (opts.length < 4) {
+            const delta = (Math.random() < 0.5 ? -1 : 1) * (1 + Math.floor(Math.random() * 6));
+            const cand = Math.max(0, ans + delta);
+            if (!opts.includes(cand)) opts.push(cand);
+          }
+          return {
+            prompt: 'Rechne: ' + text,
+            options: shuffle(opts).map((n) => ({ text: String(n), correct: n === ans, cls: '' }))
+          };
+        }
+        // Color tap task
+        const targetIdx = Math.floor(Math.random() * COLOR_CHOICES.length);
+        const target = COLOR_CHOICES[targetIdx];
+        const shuffled = shuffle(COLOR_CHOICES);
+        return {
+          prompt: `Tippe die Farbe: ${target.label}!`,
+          options: shuffled.map((c) => ({ text: '', correct: c.label === target.label, cls: c.cls }))
+        };
+      }
+
+      function renderHolder() {
+        const opp = holder === 1 ? 2 : 1;
+        const pUi = ui[holder];
+        const oUi = ui[opp];
+
+        pUi.half.classList.add('has-bomb');
+        pUi.half.classList.remove('boom');
+        pUi.bomb.classList.remove('hidden');
+        pUi.bomb.classList.add('ticking');
+        pUi.bomb.textContent = '💣';
+        pUi.task.classList.remove('hidden');
+        pUi.wait.classList.add('hidden');
+        pUi.lock.textContent = '';
+
+        oUi.half.classList.remove('has-bomb', 'urgent', 'boom');
+        oUi.bomb.classList.add('hidden');
+        oUi.bomb.classList.remove('ticking', 'urgent');
+        oUi.task.classList.add('hidden');
+        oUi.wait.classList.remove('hidden');
+        oUi.lock.textContent = '';
+
+        currentTask = randomTask();
+        pUi.prompt.textContent = currentTask.prompt;
+        pUi.grid.innerHTML = '';
+
+        const activePlayer = holder;
+        currentTask.options.forEach((opt) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'ans-btn' + (opt.cls ? ' ' + opt.cls : '');
+          btn.textContent = opt.text;
+          bindTap(btn, () => handleAnswer(activePlayer, opt.correct));
+          pUi.grid.appendChild(btn);
+        });
+      }
+
+      function handleAnswer(player, isCorrect) {
+        if (phase !== 'PLAYING' || player !== holder) return;
+        const now = performance.now();
+        if (now < lockoutUntil[player]) return;
+
+        if (isCorrect) {
+          holder = player === 1 ? 2 : 1;
+          renderHolder();
+        } else {
+          // Brief lockout + new task (anti-spam)
+          lockoutUntil[player] = now + 800;
+          const pUi = ui[player];
+          pUi.lock.textContent = 'Falsch! Kurz gesperrt...';
+          pUi.grid.classList.remove('shake');
+          void pUi.grid.offsetWidth;
+          pUi.grid.classList.add('shake');
+          setTimeout(() => {
+            if (phase === 'PLAYING' && holder === player) {
+              renderHolder();
+            }
+          }, 800);
+        }
+      }
+
+      function updateScores() {
+        score1El.textContent = String(scores[1]);
+        score2El.textContent = String(scores[2]);
+      }
+
+      function startRound() {
+        phase = 'PLAYING';
+        holder = nextStarter;
+        nextStarter = nextStarter === 1 ? 2 : 1;
+        totalTime = 11.5 + Math.random() * 9.0; // Hidden randomized countdown
+        remaining = totalTime;
+        lockoutUntil = { 1: 0, 2: 0 };
+        overlay.classList.add('hidden');
+        renderHolder();
+      }
+
+      function resetMatch() {
+        scores = { 1: 0, 2: 0 };
+        nextStarter = Math.random() < 0.5 ? 1 : 2;
+        updateScores();
+        startRound();
+      }
+
+      function explode() {
+        const loser = holder;
+        const winner = loser === 1 ? 2 : 1;
+        scores[winner] += 1;
+        updateScores();
+
+        const lUi = ui[loser];
+        lUi.half.classList.add('boom');
+        lUi.half.classList.remove('urgent');
+        lUi.bomb.textContent = '💥';
+        lUi.bomb.classList.remove('ticking', 'urgent');
+        lUi.task.classList.add('hidden');
+
+        if (scores[winner] >= WIN_SCORE) {
+          phase = 'MATCH_END';
+          modalTitle.textContent = winner === 1 ? 'SPIELER 1 (BLAU) GEWINNT!' : 'SPIELER 2 (ROT) GEWINNT!';
+          modalTitle.style.color = winner === 1 ? '#00d4ff' : '#ff3355';
+          modalDesc.textContent = `Endstand: ${scores[1]} : ${scores[2]} – die Bombe ist bei ${loser === 1 ? 'Blau' : 'Rot'} hochgegangen!`;
+          modalActionBtn.textContent = 'Nochmal spielen';
+        } else {
+          phase = 'ROUND_END';
+          modalTitle.textContent = '💥 BOOM!';
+          modalTitle.style.color = winner === 1 ? '#00d4ff' : '#ff3355';
+          modalDesc.textContent = `Die Bombe ist bei Spieler ${loser} (${loser === 1 ? 'Blau' : 'Rot'}) explodiert! Punkt für ${winner === 1 ? 'Blau' : 'Rot'}.`;
+          modalActionBtn.textContent = 'Nächste Runde →';
+        }
+
+        setTimeout(() => {
+          if (phase === 'ROUND_END' || phase === 'MATCH_END') overlay.classList.remove('hidden');
+        }, 700);
+      }
+
+      bindTap(document.getElementById('menuBtn'), () => { window.location.href = '../index.html'; });
+      bindTap(document.getElementById('modalMenuBtn'), () => { window.location.href = '../index.html'; });
+      bindTap(document.getElementById('restartBtn'), resetMatch);
+      bindTap(modalActionBtn, () => {
+        if (phase === 'ROUND_END') startRound();
+        else resetMatch();
+      });
+
+      let lastTime = performance.now();
+      function loop(now) {
+        const dt = Math.min((now - lastTime) / 1000, 0.033);
+        lastTime = now;
+        if (phase === 'PLAYING') {
+          remaining -= dt;
+          const isUrgent = remaining < 4.0;
+          ui[holder].half.classList.toggle('urgent', isUrgent);
+          ui[holder].bomb.classList.toggle('urgent', isUrgent);
+          if (remaining <= 0) explode();
+        }
+        requestAnimationFrame(loop);
+      }
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>

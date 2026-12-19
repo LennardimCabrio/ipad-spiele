@@ -1,0 +1,785 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Breakout – Neon Arcade</title>
+  <style>
+    :root {
+      --bg-deep: #070913;
+      --bg-panel: rgba(16, 22, 42, 0.88);
+      --border-glass: rgba(255, 255, 255, 0.14);
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --p1: #00d4ff;
+      --p2: #ff3355;
+      --neon-green: #00ff88;
+      --neon-gold: #ffcc00;
+      --neon-purple: #c04dff;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      touch-action: none;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100vh;
+      height: 100dvh;
+      overflow: hidden;
+      position: fixed;
+      inset: 0;
+      overscroll-behavior: none;
+      background: var(--bg-deep);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", system-ui, sans-serif;
+    }
+
+    #gameCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: ew-resize;
+    }
+
+    .top-bar {
+      position: fixed;
+      top: max(10px, env(safe-area-inset-top));
+      left: max(14px, env(safe-area-inset-left));
+      right: max(14px, env(safe-area-inset-right));
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      pointer-events: none;
+    }
+
+    .hud-btn {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 44px;
+      padding: 0 15px;
+      border-radius: 13px;
+      border: 1px solid var(--border-glass);
+      background: rgba(12, 17, 35, 0.88);
+      color: var(--text-main);
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+
+    .hud-btn:active { transform: scale(0.95); }
+
+    .hud-stats {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      min-height: 44px;
+      border-radius: 14px;
+      background: rgba(12, 17, 35, 0.88);
+      border: 1px solid var(--border-glass);
+      font-family: ui-monospace, "SF Mono", Consolas, monospace;
+      font-size: 14px;
+      font-weight: 800;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      white-space: nowrap;
+    }
+
+    .stat-sep { color: rgba(255, 255, 255, 0.25); }
+    .c-score { color: #f8fafc; }
+    .c-best { color: var(--neon-gold); }
+    .c-lvl { color: var(--p1); }
+    .c-lives { color: var(--p2); letter-spacing: 2px; }
+
+    .overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: rgba(6, 8, 18, 0.72);
+      backdrop-filter: blur(5px);
+      -webkit-backdrop-filter: blur(5px);
+    }
+    .overlay.hidden { display: none; }
+
+    .modal {
+      width: min(490px, 92vw);
+      padding: 28px;
+      border-radius: 26px;
+      text-align: center;
+      background: linear-gradient(160deg, #161f40, #0a0f22);
+      border: 2px solid rgba(255, 51, 85, 0.5);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.78);
+    }
+
+    .modal h1 { margin: 0 0 8px; font-size: 34px; font-weight: 900; color: #ff5c77; }
+    .modal p { margin: 0 0 18px; font-size: 15px; color: #cbd5e1; line-height: 1.5; }
+
+    .power-legend {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 20px;
+    }
+    .pw-chip {
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 800;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+
+    .btn-row { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 50px;
+      padding: 0 24px;
+      border-radius: 14px;
+      border: none;
+      font-size: 15px;
+      font-weight: 800;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    .btn:active { transform: scale(0.96); }
+    .btn-primary { background: linear-gradient(135deg, #ff3355, #ff6a00); color: #ffffff; }
+    .btn-sec { background: rgba(255, 255, 255, 0.09); border: 1px solid var(--border-glass); color: var(--text-main); }
+
+    .launch-hint {
+      position: fixed;
+      bottom: max(12px, env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: rgba(241, 245, 249, 0.65);
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="gameCanvas" aria-label="Breakout Spielfeld"></canvas>
+
+  <header class="top-bar">
+    <a id="menuBtn" class="hud-btn" href="../index.html">← Menü</a>
+    <div class="hud-stats" aria-live="polite">
+      <span class="c-score">PKT: <span id="scoreEl">0</span></span>
+      <span class="stat-sep">|</span>
+      <span class="c-best">🏆 <span id="bestEl">0</span></span>
+      <span class="stat-sep">|</span>
+      <span class="c-lvl">LVL <span id="levelEl">1</span></span>
+      <span class="stat-sep">|</span>
+      <span id="livesEl" class="c-lives">♥♥♥</span>
+    </div>
+    <button id="restartBtn" class="hud-btn" type="button">↻ Neustart</button>
+  </header>
+
+  <div id="launchHint" class="launch-hint">Tippen zum Starten • Finger ziehen zum Bewegen</div>
+
+  <div id="startOverlay" class="overlay">
+    <div class="modal">
+      <h1>NEON BREAKOUT</h1>
+      <p>Bewege den Schläger mit dem Finger über den Bildschirm und zerstöre alle bunten Steine. Sammle fallende Power-ups!</p>
+      <div class="power-legend">
+        <span class="pw-chip" style="color:#00d4ff;">↔ Breiter</span>
+        <span class="pw-chip" style="color:#00ff88;">●●● Multi-Ball</span>
+        <span class="pw-chip" style="color:#ffcc00;">❄ Langsam</span>
+        <span class="pw-chip" style="color:#ff6b81;">+♥ Leben</span>
+      </div>
+      <div class="btn-row">
+        <button id="startBtn" class="btn btn-primary" type="button">Spiel starten</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="gameOverOverlay" class="overlay hidden">
+    <div class="modal">
+      <h1>GAME OVER</h1>
+      <p id="gameOverDesc">Punkte: 0 • Highscore: 0</p>
+      <div class="btn-row">
+        <button id="againBtn" class="btn btn-primary" type="button">Nochmal spielen</button>
+        <a id="overMenuBtn" class="btn btn-sec" href="../index.html">← Zum Menü</a>
+      </div>
+    </div>
+  </div>
+
+  <script src="../leaderboard.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      ['gesturestart', 'gesturechange', 'gestureend', 'dblclick'].forEach((evt) => {
+        document.addEventListener(evt, (e) => e.preventDefault(), { passive: false });
+      });
+      document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+
+      function bindTap(el, handler) {
+        let lastTouch = 0;
+        el.addEventListener('touchstart', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          lastTouch = Date.now();
+          handler(e);
+        }, { passive: false });
+        el.addEventListener('click', (e) => {
+          if (Date.now() - lastTouch < 500) { e.preventDefault(); return; }
+          handler(e);
+        });
+      }
+
+      const STORAGE_KEY = 'neon_arcade_breakout_best';
+      function loadBest() {
+        try { return parseInt(localStorage.getItem(STORAGE_KEY), 10) || 0; } catch (e) { return 0; }
+      }
+      function saveBest(val) {
+        try { localStorage.setItem(STORAGE_KEY, String(val)); } catch (e) {}
+      }
+
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+      const scoreEl = document.getElementById('scoreEl');
+      const bestEl = document.getElementById('bestEl');
+      const levelEl = document.getElementById('levelEl');
+      const livesEl = document.getElementById('livesEl');
+      const launchHint = document.getElementById('launchHint');
+      const startOverlay = document.getElementById('startOverlay');
+      const gameOverOverlay = document.getElementById('gameOverOverlay');
+      const gameOverDesc = document.getElementById('gameOverDesc');
+      const lbWidget = window.ArcadeLeaderboard ? window.ArcadeLeaderboard.mountWidget(gameOverOverlay.querySelector('.modal'), { beforeEl: gameOverOverlay.querySelector('.btn-row') }) : null;
+
+      const ROW_COLORS = ['#ff3355', '#ff6a00', '#ffcc00', '#00ff88', '#00d4ff', '#c04dff', '#ff5fa2', '#38bdf8'];
+      const POWER_TYPES = [
+        { type: 'wide',  label: '↔',   color: '#00d4ff', text: 'BREITER!' },
+        { type: 'multi', label: '3×',  color: '#00ff88', text: 'MULTI-BALL!' },
+        { type: 'slow',  label: '❄',   color: '#ffcc00', text: 'LANGSAM!' },
+        { type: 'life',  label: '+♥',  color: '#ff3355', text: '+1 LEBEN!' }
+      ];
+
+      let width = 1024, height = 768, dpr = 1;
+      let score = 0, best = loadBest(), level = 1, lives = 3;
+      let started = false, gameOver = false, ballStuck = true;
+      let wideTimer = 0;
+      let bannerText = '', bannerTimer = 0;
+      let paddle = { x: 512, y: 710, w: 140, baseW: 140, h: 16 };
+      let balls = [];
+      let bricks = [];
+      let powerups = [];
+      let particles = [];
+      let keys = {};
+
+      function resizeCanvas() {
+        const oldW = width || window.innerWidth;
+        const pxRatio = paddle.x / oldW;
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        width = window.innerWidth;
+        height = window.innerHeight;
+        canvas.width = Math.round(width * dpr);
+        canvas.height = Math.round(height * dpr);
+        canvas.style.width = width + 'px';
+        canvas.style.height = height + 'px';
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        paddle.baseW = Math.max(115, Math.min(180, width * 0.145));
+        paddle.w = wideTimer > 0 ? paddle.baseW * 1.5 : paddle.baseW;
+        paddle.y = height - 56;
+        paddle.x = Math.max(paddle.w / 2, Math.min(width - paddle.w / 2, pxRatio * width));
+
+        layoutBricksPositions();
+      }
+
+      function updateHUD() {
+        scoreEl.textContent = String(score);
+        if (score > best) { best = score; saveBest(best); }
+        bestEl.textContent = String(best);
+        levelEl.textContent = String(level);
+        livesEl.textContent = lives > 0 ? '♥'.repeat(lives) : '0';
+      }
+
+      function layoutBricksPositions() {
+        const cols = 10;
+        const sidePad = Math.max(24, width * 0.05);
+        const topPad = 78;
+        const gap = 7;
+        const bw = (width - sidePad * 2 - gap * (cols - 1)) / cols;
+        const bh = Math.max(20, Math.min(30, height * 0.04));
+
+        for (const br of bricks) {
+          br.x = sidePad + br.c * (bw + gap);
+          br.y = topPad + br.r * (bh + gap);
+          br.w = bw;
+          br.h = bh;
+        }
+      }
+
+      function buildLevel(lvl) {
+        bricks = [];
+        const cols = 10;
+        const rows = Math.min(8, 3 + lvl);
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            // Simple pattern gaps from level 3+
+            if (lvl >= 3 && r % 2 === 1 && (c === 0 || c === cols - 1)) continue;
+            const armored = lvl >= 2 && r === 0;
+            bricks.push({
+              r, c, x: 0, y: 0, w: 60, h: 24,
+              hp: armored ? 2 : 1,
+              maxHp: armored ? 2 : 1,
+              color: ROW_COLORS[(r + lvl - 1) % ROW_COLORS.length]
+            });
+          }
+        }
+        layoutBricksPositions();
+      }
+
+      function spawnBallOnPaddle() {
+        balls = [{
+          x: paddle.x,
+          y: paddle.y - paddle.h / 2 - 11,
+          r: 9,
+          vx: 0,
+          vy: 0,
+          speed: Math.min(620, 410 + (level - 1) * 28),
+          trail: []
+        }];
+        ballStuck = true;
+        launchHint.style.display = 'block';
+      }
+
+      function launchBall() {
+        if (!ballStuck || !started || gameOver) return;
+        const b = balls[0];
+        if (!b) return;
+        const angle = -Math.PI / 2 + (Math.random() * 0.5 - 0.25);
+        b.vx = Math.cos(angle) * b.speed;
+        b.vy = Math.sin(angle) * b.speed;
+        ballStuck = false;
+        launchHint.style.display = 'none';
+      }
+
+      function resetGame() {
+        score = 0;
+        level = 1;
+        lives = 3;
+        wideTimer = 0;
+        powerups = [];
+        particles = [];
+        gameOver = false;
+        started = true;
+        bannerText = 'LEVEL 1';
+        bannerTimer = 1.1;
+        paddle.w = paddle.baseW;
+        paddle.x = width / 2;
+        startOverlay.classList.add('hidden');
+        gameOverOverlay.classList.add('hidden');
+        buildLevel(1);
+        spawnBallOnPaddle();
+        updateHUD();
+      }
+
+      function showBanner(text) {
+        bannerText = text;
+        bannerTimer = 1.25;
+      }
+
+      function spawnParticles(x, y, color, count) {
+        for (let i = 0; i < count; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const sp = 70 + Math.random() * 240;
+          particles.push({
+            x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+            life: 0.28 + Math.random() * 0.3, maxLife: 0.58,
+            size: 2.5 + Math.random() * 3.5, color
+          });
+        }
+      }
+
+      function applyPowerup(pw) {
+        showBanner(pw.text);
+        if (pw.type === 'wide') {
+          wideTimer = 14;
+          paddle.w = paddle.baseW * 1.5;
+          paddle.x = Math.max(paddle.w / 2, Math.min(width - paddle.w / 2, paddle.x));
+        } else if (pw.type === 'multi') {
+          const base = balls[0];
+          if (base && balls.length < 6) {
+            const angles = [-0.42, 0.42];
+            angles.forEach((delta) => {
+              if (balls.length >= 6) return;
+              const spd = Math.max(380, Math.hypot(base.vx, base.vy));
+              const cur = Math.atan2(base.vy || -1, base.vx || 0.2);
+              balls.push({
+                x: base.x, y: base.y, r: base.r,
+                vx: Math.cos(cur + delta) * spd,
+                vy: -Math.abs(Math.sin(cur + delta) * spd),
+                speed: spd, trail: []
+              });
+            });
+          }
+        } else if (pw.type === 'slow') {
+          balls.forEach((b) => {
+            b.vx *= 0.78;
+            b.vy *= 0.78;
+            b.speed = Math.max(300, b.speed * 0.78);
+          });
+        } else if (pw.type === 'life') {
+          lives = Math.min(5, lives + 1);
+          updateHUD();
+        }
+      }
+
+      // Touch & mouse paddle control
+      function movePaddleTo(clientX) {
+        paddle.x = Math.max(paddle.w / 2 + 8, Math.min(width - paddle.w / 2 - 8, clientX));
+        if (ballStuck && balls[0]) balls[0].x = paddle.x;
+      }
+
+      canvas.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        if (e.touches[0]) movePaddleTo(e.touches[0].clientX);
+        if (ballStuck) launchBall();
+      }, { passive: false });
+
+      canvas.addEventListener('touchmove', (e) => {
+        e.preventDefault();
+        if (e.touches[0]) movePaddleTo(e.touches[0].clientX);
+      }, { passive: false });
+
+      let mouseDown = false;
+      canvas.addEventListener('mousedown', (e) => {
+        mouseDown = true;
+        movePaddleTo(e.clientX);
+        if (ballStuck) launchBall();
+      });
+      window.addEventListener('mousemove', (e) => { if (mouseDown) movePaddleTo(e.clientX); });
+      window.addEventListener('mouseup', () => { mouseDown = false; });
+      window.addEventListener('keydown', (e) => {
+        if (e.target && e.target.tagName === 'INPUT') return;
+        keys[e.code] = true;
+        if (e.code === 'Space' && ballStuck) launchBall();
+      });
+      window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+      function update(dt) {
+        // Particles
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const pt = particles[i];
+          pt.x += pt.vx * dt; pt.y += pt.vy * dt;
+          pt.vx *= 0.94; pt.vy *= 0.94;
+          pt.life -= dt;
+          if (pt.life <= 0) particles.splice(i, 1);
+        }
+        if (bannerTimer > 0) bannerTimer = Math.max(0, bannerTimer - dt);
+
+        if (!started || gameOver) return;
+
+        // Keyboard paddle fallback
+        const kbSpd = width * 0.85;
+        if (keys['ArrowLeft'] || keys['KeyA']) movePaddleTo(paddle.x - kbSpd * dt);
+        if (keys['ArrowRight'] || keys['KeyD']) movePaddleTo(paddle.x + kbSpd * dt);
+
+        if (wideTimer > 0) {
+          wideTimer -= dt;
+          if (wideTimer <= 0) {
+            wideTimer = 0;
+            paddle.w = paddle.baseW;
+            movePaddleTo(paddle.x);
+          }
+        }
+
+        // Powerups falling
+        for (let i = powerups.length - 1; i >= 0; i--) {
+          const pw = powerups[i];
+          pw.y += pw.vy * dt;
+          if (
+            pw.y + pw.r >= paddle.y - paddle.h / 2 &&
+            pw.y - pw.r <= paddle.y + paddle.h / 2 &&
+            pw.x >= paddle.x - paddle.w / 2 - 8 &&
+            pw.x <= paddle.x + paddle.w / 2 + 8
+          ) {
+            applyPowerup(pw);
+            spawnParticles(pw.x, pw.y, pw.color, 14);
+            powerups.splice(i, 1);
+            continue;
+          }
+          if (pw.y - pw.r > height) powerups.splice(i, 1);
+        }
+
+        if (ballStuck) {
+          if (balls[0]) {
+            balls[0].x = paddle.x;
+            balls[0].y = paddle.y - paddle.h / 2 - balls[0].r - 2;
+          }
+          return;
+        }
+
+        const subSteps = 3;
+        const subDt = dt / subSteps;
+
+        for (let bi = balls.length - 1; bi >= 0; bi--) {
+          const b = balls[bi];
+          let lost = false;
+
+          for (let s = 0; s < subSteps; s++) {
+            b.x += b.vx * subDt;
+            b.y += b.vy * subDt;
+
+            // Walls
+            if (b.x - b.r < 6) { b.x = 6 + b.r; b.vx = Math.abs(b.vx); }
+            else if (b.x + b.r > width - 6) { b.x = width - 6 - b.r; b.vx = -Math.abs(b.vx); }
+            if (b.y - b.r < 6) { b.y = 6 + b.r; b.vy = Math.abs(b.vy); }
+
+            // Paddle bounce
+            if (
+              b.vy > 0 &&
+              b.y + b.r >= paddle.y - paddle.h / 2 &&
+              b.y - b.r <= paddle.y + paddle.h / 2 &&
+              b.x >= paddle.x - paddle.w / 2 - 6 &&
+              b.x <= paddle.x + paddle.w / 2 + 6
+            ) {
+              b.y = paddle.y - paddle.h / 2 - b.r;
+              const rel = Math.max(-1, Math.min(1, (b.x - paddle.x) / (paddle.w / 2)));
+              const angle = rel * (58 * Math.PI / 180);
+              const spd = Math.min(720, Math.max(b.speed, Math.hypot(b.vx, b.vy)));
+              b.vx = Math.sin(angle) * spd;
+              b.vy = -Math.cos(angle) * spd;
+              spawnParticles(b.x, paddle.y - paddle.h / 2, '#00d4ff', 8);
+            }
+
+            // Brick collision
+            for (let ki = bricks.length - 1; ki >= 0; ki--) {
+              const br = bricks[ki];
+              const closestX = Math.max(br.x, Math.min(b.x, br.x + br.w));
+              const closestY = Math.max(br.y, Math.min(b.y, br.y + br.h));
+              const dx = b.x - closestX;
+              const dy = b.y - closestY;
+              if (dx * dx + dy * dy <= b.r * b.r) {
+                if (Math.abs(dx) > Math.abs(dy)) b.vx = -b.vx;
+                else b.vy = -b.vy;
+
+                br.hp -= 1;
+                if (br.hp <= 0) {
+                  bricks.splice(ki, 1);
+                  score += br.maxHp === 2 ? 25 : 10;
+                  spawnParticles(br.x + br.w / 2, br.y + br.h / 2, br.color, 12);
+                  if (Math.random() < 0.22) {
+                    const tpl = POWER_TYPES[Math.floor(Math.random() * POWER_TYPES.length)];
+                    powerups.push({
+                      x: br.x + br.w / 2, y: br.y + br.h / 2,
+                      r: 18, vy: 195, ...tpl
+                    });
+                  }
+                } else {
+                  score += 5;
+                  spawnParticles(closestX, closestY, '#ffffff', 6);
+                }
+                updateHUD();
+                break;
+              }
+            }
+
+            if (b.y - b.r > height) { lost = true; break; }
+          }
+
+          if (lost) {
+            balls.splice(bi, 1);
+          } else {
+            b.trail.push({ x: b.x, y: b.y });
+            if (b.trail.length > 9) b.trail.shift();
+          }
+        }
+
+        // Level cleared
+        if (bricks.length === 0) {
+          score += 100 * level;
+          level += 1;
+          updateHUD();
+          powerups = [];
+          buildLevel(level);
+          spawnBallOnPaddle();
+          showBanner('LEVEL ' + level + '!');
+          return;
+        }
+
+        // All balls lost
+        if (balls.length === 0) {
+          lives -= 1;
+          updateHUD();
+          if (lives <= 0) {
+            gameOver = true;
+            gameOverDesc.textContent = `Punkte: ${score} • Level: ${level} • Highscore: ${best}`;
+            if (lbWidget) lbWidget.prepare('breakout', score, score > 0);
+            gameOverOverlay.classList.remove('hidden');
+          } else {
+            wideTimer = 0;
+            paddle.w = paddle.baseW;
+            spawnBallOnPaddle();
+          }
+        }
+      }
+
+      function drawRoundedRect(x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(x + w, y, x + w, y + h, r);
+        ctx.arcTo(x + w, y + h, x, y + h, r);
+        ctx.arcTo(x, y + h, x, y, r);
+        ctx.arcTo(x, y, x + w, y, r);
+        ctx.closePath();
+      }
+
+      function draw() {
+        ctx.fillStyle = '#070913';
+        ctx.fillRect(0, 0, width, height);
+
+        // Subtle grid
+        ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let x = 0; x < width; x += 48) { ctx.moveTo(x, 0); ctx.lineTo(x, height); }
+        for (let y = 0; y < height; y += 48) { ctx.moveTo(0, y); ctx.lineTo(width, y); }
+        ctx.stroke();
+
+        // Bricks
+        for (const br of bricks) {
+          ctx.save();
+          ctx.fillStyle = br.color;
+          ctx.shadowColor = br.color;
+          ctx.shadowBlur = br.hp === 2 ? 12 : 7;
+          drawRoundedRect(br.x, br.y, br.w, br.h, 6);
+          ctx.fill();
+          if (br.hp === 2) {
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+          } else {
+            ctx.fillStyle = 'rgba(255,255,255,0.22)';
+            ctx.fillRect(br.x + 4, br.y + 3, br.w - 8, 4);
+          }
+          ctx.restore();
+        }
+
+        // Powerups
+        for (const pw of powerups) {
+          ctx.save();
+          ctx.fillStyle = pw.color;
+          ctx.shadowColor = pw.color;
+          ctx.shadowBlur = 14;
+          ctx.beginPath();
+          ctx.arc(pw.x, pw.y, pw.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.shadowBlur = 0;
+          ctx.fillStyle = '#070913';
+          ctx.font = '900 13px -apple-system, system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(pw.label, pw.x, pw.y + 1);
+          ctx.restore();
+        }
+
+        // Paddle
+        ctx.save();
+        ctx.fillStyle = wideTimer > 0 ? '#00ff88' : '#00d4ff';
+        ctx.shadowColor = wideTimer > 0 ? '#00ff88' : '#00d4ff';
+        ctx.shadowBlur = 18;
+        drawRoundedRect(paddle.x - paddle.w / 2, paddle.y - paddle.h / 2, paddle.w, paddle.h, paddle.h / 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Balls & trails
+        for (const b of balls) {
+          for (let i = 0; i < b.trail.length; i++) {
+            const t = b.trail[i];
+            const f = (i + 1) / b.trail.length;
+            ctx.beginPath();
+            ctx.arc(t.x, t.y, b.r * f * 0.85, 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(255, 255, 255, ${f * 0.22})`;
+            ctx.fill();
+          }
+          ctx.save();
+          ctx.fillStyle = '#ffffff';
+          ctx.shadowColor = '#00d4ff';
+          ctx.shadowBlur = 16;
+          ctx.beginPath();
+          ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Particles
+        for (const pt of particles) {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+          ctx.fillStyle = pt.color;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Floating banner
+        if (bannerTimer > 0) {
+          ctx.save();
+          ctx.globalAlpha = Math.min(1, bannerTimer * 1.6);
+          ctx.font = '900 36px -apple-system, system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#ffcc00';
+          ctx.shadowColor = '#ffcc00';
+          ctx.shadowBlur = 22;
+          ctx.fillText(bannerText, width / 2, height * 0.52);
+          ctx.restore();
+        }
+      }
+
+      bindTap(document.getElementById('menuBtn'), () => { window.location.href = '../index.html'; });
+      bindTap(document.getElementById('overMenuBtn'), () => { window.location.href = '../index.html'; });
+      bindTap(document.getElementById('startBtn'), resetGame);
+      bindTap(document.getElementById('restartBtn'), resetGame);
+      bindTap(document.getElementById('againBtn'), resetGame);
+
+      resizeCanvas();
+      buildLevel(1);
+      updateHUD();
+      window.addEventListener('resize', resizeCanvas);
+      window.addEventListener('orientationchange', () => setTimeout(resizeCanvas, 100));
+
+      let lastTime = performance.now();
+      function loop(now) {
+        const dt = Math.min((now - lastTime) / 1000, 0.033);
+        lastTime = now;
+        update(dt);
+        draw();
+        requestAnimationFrame(loop);
+      }
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
