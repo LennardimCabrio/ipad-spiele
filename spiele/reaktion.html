@@ -1,0 +1,1089 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Reaktions-Duell – Neon Arcade Duo</title>
+  <style>
+    :root {
+      --bg-deep: #070913;
+      --bg-surface: #0e1428;
+      --border-glass: rgba(255, 255, 255, 0.14);
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --p1: #00d4ff;
+      --p1-glow: rgba(0, 212, 255, 0.55);
+      --p2: #ff3355;
+      --p2-glow: rgba(255, 51, 85, 0.55);
+      --neon-green: #00ff88;
+      --neon-gold: #ffcc00;
+      --neon-purple: #c04dff;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      touch-action: none;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100vh;
+      height: 100dvh;
+      overflow: hidden;
+      position: fixed;
+      inset: 0;
+      overscroll-behavior: none;
+      background: var(--bg-deep);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", system-ui, sans-serif;
+    }
+
+    /* Fullscreen split-screen arena */
+    .arena {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+    }
+
+    .arena.flash-green .zone {
+      background: radial-gradient(circle at center, rgba(0, 255, 136, 0.58) 0%, rgba(0, 175, 92, 0.42) 65%, rgba(0, 110, 60, 0.55) 100%);
+    }
+
+    .arena.flash-green .divider {
+      background: #00ff88;
+      box-shadow: 0 0 22px #00ff88;
+    }
+
+    .zone {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding:
+        max(74px, calc(env(safe-area-inset-top) + 64px))
+        28px
+        max(28px, env(safe-area-inset-bottom))
+        28px;
+      cursor: pointer;
+      overflow: hidden;
+      transition: background 0.14s ease;
+    }
+
+    .zone-p1 {
+      background:
+        radial-gradient(ellipse 85% 75% at 25% 50%, rgba(0, 212, 255, 0.2), transparent 72%),
+        #070d1e;
+    }
+
+    .zone-p2 {
+      background:
+        radial-gradient(ellipse 85% 75% at 75% 50%, rgba(255, 51, 85, 0.2), transparent 72%),
+        #190814;
+    }
+
+    .zone.flash-win {
+      box-shadow: inset 0 0 90px rgba(0, 255, 136, 0.55);
+    }
+
+    .zone.flash-error {
+      box-shadow: inset 0 0 90px rgba(255, 51, 85, 0.72);
+    }
+
+    .zone.tap-pulse::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: rgba(255, 255, 255, 0.18);
+      animation: fadeOut 0.25s ease forwards;
+      pointer-events: none;
+    }
+
+    @keyframes fadeOut {
+      from { opacity: 1; }
+      to { opacity: 0; }
+    }
+
+    .divider {
+      position: fixed;
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      width: 3px;
+      transform: translateX(-50%);
+      background: rgba(255, 255, 255, 0.18);
+      pointer-events: none;
+      z-index: 5;
+      transition: background 0.12s ease, box-shadow 0.12s ease;
+    }
+
+    .zone-header {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    .zone-label {
+      font-size: clamp(16px, 2vw, 22px);
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .zone-p1 .zone-label {
+      color: var(--p1);
+      text-shadow: 0 0 16px var(--p1-glow);
+    }
+
+    .zone-p2 .zone-label {
+      color: var(--p2);
+      text-shadow: 0 0 16px var(--p2-glow);
+    }
+
+    .zone-score {
+      font-family: ui-monospace, "SF Mono", Consolas, monospace;
+      font-size: clamp(46px, 7vw, 76px);
+      font-weight: 900;
+      line-height: 1;
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    .zone-p1 .zone-score {
+      color: #dff8ff;
+      text-shadow: 0 0 24px var(--p1-glow);
+    }
+
+    .zone-p2 .zone-score {
+      color: #ffe2e8;
+      text-shadow: 0 0 24px var(--p2-glow);
+    }
+
+    .zone-target-hint {
+      font-size: 13px;
+      font-weight: 700;
+      color: rgba(241, 245, 249, 0.6);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      pointer-events: none;
+    }
+
+    .zone-p1 .zone-footer {
+      align-self: flex-start;
+      text-align: left;
+    }
+
+    .zone-p2 .zone-footer {
+      align-self: flex-end;
+      text-align: right;
+    }
+
+    .zone-footer {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      pointer-events: none;
+      z-index: 2;
+      max-width: 190px;
+    }
+
+    .reaction-time {
+      font-family: ui-monospace, "SF Mono", Consolas, monospace;
+      font-size: 20px;
+      font-weight: 800;
+      min-height: 26px;
+      color: var(--neon-green);
+    }
+
+    .tap-hint {
+      font-size: 13px;
+      font-weight: 700;
+      color: rgba(255, 255, 255, 0.58);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    /* Centered Stimulus Stage - pointer-events: none so taps near center hit player halves */
+    .stimulus-stage {
+      position: fixed;
+      top: 52%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 12;
+      width: min(370px, 44vw);
+      min-height: 290px;
+      padding: 20px;
+      border-radius: 28px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      text-align: center;
+      background: rgba(9, 13, 27, 0.92);
+      border: 2px solid rgba(255, 255, 255, 0.22);
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.72);
+      pointer-events: none;
+      transition: border-color 0.14s ease, box-shadow 0.14s ease, background 0.14s ease;
+    }
+
+    .stimulus-stage.state-wait {
+      border-color: rgba(255, 204, 0, 0.55);
+      box-shadow: 0 0 36px rgba(255, 204, 0, 0.18), 0 20px 55px rgba(0, 0, 0, 0.72);
+    }
+
+    .stimulus-stage.state-go {
+      border-color: #00ff88;
+      background: rgba(4, 34, 22, 0.94);
+      box-shadow: 0 0 55px rgba(0, 255, 136, 0.55), 0 20px 55px rgba(0, 0, 0, 0.72);
+    }
+
+    .stimulus-stage.state-fail {
+      border-color: #ff3355;
+      box-shadow: 0 0 42px rgba(255, 51, 85, 0.45), 0 20px 55px rgba(0, 0, 0, 0.72);
+    }
+
+    .stimulus-badge {
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    .stimulus-main {
+      font-size: clamp(32px, 4.4vw, 52px);
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      line-height: 1.08;
+      min-height: 58px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .stimulus-sub {
+      font-size: 14px;
+      font-weight: 700;
+      color: #cbd5e1;
+      line-height: 1.38;
+      min-height: 36px;
+    }
+
+    /* Dots box for Zähle-Duell */
+    .dots-box {
+      position: relative;
+      width: 240px;
+      height: 200px;
+      border-radius: 18px;
+      background: rgba(5, 8, 18, 0.94);
+      border: 1.5px solid rgba(255, 255, 255, 0.18);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .dots-box.visible {
+      display: flex;
+    }
+
+    .dot-item {
+      position: absolute;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #eafff5, var(--neon-green) 60%, #009955 100%);
+      box-shadow: 0 0 16px rgba(0, 255, 136, 0.75);
+      transform: translate(-50%, -50%);
+    }
+
+    .dots-question {
+      font-size: 56px;
+      font-weight: 900;
+      color: rgba(255, 255, 255, 0.32);
+    }
+
+    /* Top HUD centered */
+    .top-hud {
+      position: fixed;
+      top: max(10px, env(safe-area-inset-top));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 10px;
+      border-radius: 16px;
+      background: rgba(10, 14, 28, 0.9);
+      border: 1px solid var(--border-glass);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      white-space: nowrap;
+    }
+
+    .hud-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 44px;
+      padding: 0 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border-glass);
+      background: rgba(255, 255, 255, 0.07);
+      color: var(--text-main);
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .hud-btn:active {
+      transform: scale(0.95);
+      background: rgba(255, 255, 255, 0.16);
+    }
+
+    /* Overlays for Mode selection & Winner */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: rgba(6, 8, 18, 0.86);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+
+    .overlay.hidden {
+      display: none;
+    }
+
+    .modal {
+      width: min(860px, 95vw);
+      padding: 26px 28px;
+      border-radius: 26px;
+      text-align: center;
+      background: linear-gradient(160deg, rgba(20, 28, 54, 0.98), rgba(9, 13, 26, 0.99));
+      border: 1.5px solid var(--border-glass);
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.78);
+    }
+
+    .modal.small {
+      width: min(500px, 92vw);
+    }
+
+    .modal-kicker {
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--neon-green);
+      margin-bottom: 6px;
+    }
+
+    .modal h1 {
+      margin: 0 0 8px 0;
+      font-size: clamp(26px, 4vw, 38px);
+      font-weight: 900;
+    }
+
+    .modal p.lead {
+      margin: 0 0 20px 0;
+      font-size: 15px;
+      color: var(--text-muted);
+    }
+
+    .mode-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+
+    .mode-card {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 20px 16px;
+      border-radius: 20px;
+      text-align: center;
+      color: var(--text-main);
+      background: rgba(10, 15, 32, 0.92);
+      border: 1.5px solid rgba(255, 255, 255, 0.14);
+      cursor: pointer;
+      transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+    }
+
+    .mode-card:hover,
+    .mode-card:active {
+      transform: scale(0.97);
+    }
+
+    .mode-card.classic:hover, .mode-card.classic:active {
+      border-color: var(--neon-green);
+      box-shadow: 0 0 24px rgba(0, 255, 136, 0.28);
+    }
+
+    .mode-card.stroop:hover, .mode-card.stroop:active {
+      border-color: var(--neon-gold);
+      box-shadow: 0 0 24px rgba(255, 204, 0, 0.28);
+    }
+
+    .mode-card.count:hover, .mode-card.count:active {
+      border-color: var(--neon-purple);
+      box-shadow: 0 0 24px rgba(192, 77, 255, 0.28);
+    }
+
+    .mode-icon {
+      font-size: 38px;
+      line-height: 1;
+    }
+
+    .mode-title {
+      font-size: 19px;
+      font-weight: 900;
+    }
+
+    .mode-desc {
+      font-size: 13px;
+      line-height: 1.4;
+      color: var(--text-muted);
+    }
+
+    .mode-cta {
+      display: inline-block;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 800;
+      background: rgba(255, 255, 255, 0.1);
+      margin-top: 4px;
+    }
+
+    .mode-card.classic .mode-cta { background: rgba(0, 255, 136, 0.18); color: #8dffcb; }
+    .mode-card.stroop .mode-cta { background: rgba(255, 204, 0, 0.18); color: #ffe680; }
+    .mode-card.count .mode-cta { background: rgba(192, 77, 255, 0.2); color: #e2b5ff; }
+
+    .btn-row {
+      display: flex;
+      justify-content: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-top: 16px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 50px;
+      padding: 0 22px;
+      border-radius: 14px;
+      border: none;
+      font-size: 15px;
+      font-weight: 800;
+      cursor: pointer;
+      text-decoration: none;
+    }
+
+    .btn:active { transform: scale(0.96); }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--neon-green), #00b86b);
+      color: #031f13;
+      box-shadow: 0 0 22px rgba(0, 255, 136, 0.35);
+    }
+    .btn-secondary {
+      background: rgba(255, 255, 255, 0.09);
+      border: 1px solid var(--border-glass);
+      color: var(--text-main);
+    }
+
+    .final-score {
+      font-family: ui-monospace, "SF Mono", Consolas, monospace;
+      font-size: 44px;
+      font-weight: 900;
+      margin: 10px 0 14px;
+      display: flex;
+      justify-content: center;
+      gap: 14px;
+    }
+    .score-p1 { color: var(--p1); text-shadow: 0 0 18px var(--p1-glow); }
+    .score-p2 { color: var(--p2); text-shadow: 0 0 18px var(--p2-glow); }
+
+    @media (max-width: 720px) {
+      .mode-grid {
+        grid-template-columns: 1fr;
+      }
+      .stimulus-stage {
+        width: min(300px, 68vw);
+      }
+    }
+  </style>
+</head>
+<body>
+  <nav class="top-hud" aria-label="Spielsteuerung">
+    <a id="menuBtn" class="hud-btn" href="../index.html">← Menü</a>
+    <button id="modeSelectBtn" class="hud-btn" type="button">Variante wählen</button>
+    <button id="restartBtn" class="hud-btn" type="button">↻ Neustart</button>
+  </nav>
+
+  <main id="arena" class="arena">
+    <section id="zoneP1" class="zone zone-p1" aria-label="Spieler 1 Tippfläche">
+      <div class="zone-header">
+        <div class="zone-label">Spieler 1 • Blau</div>
+        <div class="zone-target-hint">Ziel: 5 Punkte</div>
+      </div>
+      <div id="scoreP1" class="zone-score">0</div>
+      <div class="zone-footer">
+        <div id="timeP1" class="reaction-time"></div>
+        <div class="tap-hint">Linke Hälfte tippen</div>
+      </div>
+    </section>
+
+    <section id="zoneP2" class="zone zone-p2" aria-label="Spieler 2 Tippfläche">
+      <div class="zone-header">
+        <div class="zone-label">Spieler 2 • Rot</div>
+        <div class="zone-target-hint">Ziel: 5 Punkte</div>
+      </div>
+      <div id="scoreP2" class="zone-score">0</div>
+      <div class="zone-footer">
+        <div id="timeP2" class="reaction-time"></div>
+        <div class="tap-hint">Rechte Hälfte tippen</div>
+      </div>
+    </section>
+  </main>
+
+  <div class="divider"></div>
+
+  <!-- Centered non-interactive stimulus box -->
+  <div id="stimulusStage" class="stimulus-stage state-wait" aria-live="polite">
+    <div id="stimulusBadge" class="stimulus-badge">REAKTIONS-DUELL</div>
+    <div id="stimulusMain" class="stimulus-main">BEREIT?</div>
+    <div id="dotsBox" class="dots-box" aria-hidden="true"></div>
+    <div id="stimulusSub" class="stimulus-sub">Wähle eine Variante zum Starten</div>
+  </div>
+
+  <!-- Mode Selection Modal -->
+  <div id="modeOverlay" class="overlay">
+    <div class="modal">
+      <div class="modal-kicker">Split-Screen • 2 Spieler • Bis 5 Punkte</div>
+      <h1>Reaktions-Duell</h1>
+      <p class="lead">Wählt eine Spielvariante. Jeder Spieler tippt auf seiner Bildschirmhälfte!</p>
+
+      <div class="mode-grid">
+        <button class="mode-card classic" type="button" data-mode="classic">
+          <div class="mode-icon">🟢</div>
+          <div class="mode-title">1. Klassisch</div>
+          <div class="mode-desc">Tippe so schnell wie möglich, sobald der Bildschirm <strong>GRÜN</strong> wird. Zu früh tippen = Punkt für den Gegner!</div>
+          <span class="mode-cta">Starten →</span>
+        </button>
+
+        <button class="mode-card stroop" type="button" data-mode="stroop">
+          <div class="mode-icon">🎨</div>
+          <div class="mode-title">2. Farb-Falle</div>
+          <div class="mode-desc">Farbwörter wechseln im Takt. Tippe <strong>NUR</strong>, wenn Wort und Schriftfarbe exakt übereinstimmen!</div>
+          <span class="mode-cta">Starten →</span>
+        </button>
+
+        <button class="mode-card count" type="button" data-mode="count">
+          <div class="mode-icon">⚫</div>
+          <div class="mode-title">3. Zähle-Duell</div>
+          <div class="mode-desc">Punkte blitzen kurz auf. Tippe <strong>NUR</strong>, wenn die Anzahl genau der gesuchten Zahl entspricht!</div>
+          <span class="mode-cta">Starten →</span>
+        </button>
+      </div>
+
+      <div class="btn-row">
+        <a id="modeMenuBtn" class="btn btn-secondary" href="../index.html">← Zurück zum Menü</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Winner Modal -->
+  <div id="winnerOverlay" class="overlay hidden">
+    <div class="modal small">
+      <div class="modal-kicker">Match beendet</div>
+      <h1 id="winnerTitle">SPIELER 1 GEWINNT!</h1>
+      <div class="final-score">
+        <span id="finalP1" class="score-p1">5</span>
+        <span style="color:#94a3b8">:</span>
+        <span id="finalP2" class="score-p2">3</span>
+      </div>
+      <div class="btn-row">
+        <button id="playAgainBtn" class="btn btn-primary" type="button">Nochmal spielen</button>
+        <button id="changeModeBtn" class="btn btn-secondary" type="button">Andere Variante</button>
+        <a id="winMenuBtn" class="btn btn-secondary" href="../index.html">← Zum Menü</a>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      ['gesturestart', 'gesturechange', 'gestureend', 'dblclick'].forEach((evt) => {
+        document.addEventListener(evt, (e) => e.preventDefault(), { passive: false });
+      });
+      document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+
+      function bindTap(el, handler) {
+        let lastTouch = 0;
+        el.addEventListener('touchstart', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          lastTouch = Date.now();
+          handler(e);
+        }, { passive: false });
+        el.addEventListener('click', (e) => {
+          if (Date.now() - lastTouch < 500) {
+            e.preventDefault();
+            return;
+          }
+          handler(e);
+        });
+      }
+
+      const arena = document.getElementById('arena');
+      const zoneP1 = document.getElementById('zoneP1');
+      const zoneP2 = document.getElementById('zoneP2');
+      const scoreP1El = document.getElementById('scoreP1');
+      const scoreP2El = document.getElementById('scoreP2');
+      const timeP1El = document.getElementById('timeP1');
+      const timeP2El = document.getElementById('timeP2');
+      const stimulusStage = document.getElementById('stimulusStage');
+      const stimulusBadge = document.getElementById('stimulusBadge');
+      const stimulusMain = document.getElementById('stimulusMain');
+      const stimulusSub = document.getElementById('stimulusSub');
+      const dotsBox = document.getElementById('dotsBox');
+      const modeOverlay = document.getElementById('modeOverlay');
+      const winnerOverlay = document.getElementById('winnerOverlay');
+      const winnerTitle = document.getElementById('winnerTitle');
+      const finalP1 = document.getElementById('finalP1');
+      const finalP2 = document.getElementById('finalP2');
+
+      const WIN_SCORE = 5;
+      const COLORS = [
+        { name: 'ROT', hex: '#ff3355' },
+        { name: 'BLAU', hex: '#00d4ff' },
+        { name: 'GRÜN', hex: '#00ff88' },
+        { name: 'GELB', hex: '#ffe600' },
+        { name: 'LILA', hex: '#c04dff' },
+        { name: 'ORANGE', hex: '#ff8800' }
+      ];
+
+      let mode = 'classic'; // 'classic' | 'stroop' | 'count'
+      let phase = 'IDLE';   // 'IDLE' | 'WAITING' | 'ACTIVE' | 'TRIAL' | 'RESOLVING' | 'OVER'
+      let isTarget = false;
+      let goTime = 0;
+      let scores = { 1: 0, 2: 0 };
+      let timers = [];
+      let lastTouchOnArena = 0;
+      let targetCount = 5;
+
+      function schedule(fn, delayMs) {
+        const id = setTimeout(() => {
+          timers = timers.filter((t) => t !== id);
+          fn();
+        }, delayMs);
+        timers.push(id);
+        return id;
+      }
+
+      function clearAllTimers() {
+        while (timers.length > 0) {
+          clearTimeout(timers.pop());
+        }
+      }
+
+      function clearVisualFlashes() {
+        arena.classList.remove('flash-green');
+        zoneP1.classList.remove('flash-win', 'flash-error', 'tap-pulse');
+        zoneP2.classList.remove('flash-win', 'flash-error', 'tap-pulse');
+      }
+
+      function setStimulusState(cls) {
+        stimulusStage.classList.remove('state-wait', 'state-go', 'state-fail');
+        if (cls) stimulusStage.classList.add(cls);
+      }
+
+      function updateScoresUI() {
+        scoreP1El.textContent = String(scores[1]);
+        scoreP2El.textContent = String(scores[2]);
+      }
+
+      function pulseZone(player, isError) {
+        const z = player === 1 ? zoneP1 : zoneP2;
+        z.classList.remove('tap-pulse', 'flash-win', 'flash-error');
+        void z.offsetWidth;
+        z.classList.add('tap-pulse', isError ? 'flash-error' : 'flash-win');
+      }
+
+      function openModeMenu() {
+        clearAllTimers();
+        clearVisualFlashes();
+        phase = 'IDLE';
+        isTarget = false;
+        dotsBox.classList.remove('visible');
+        winnerOverlay.classList.add('hidden');
+        modeOverlay.classList.remove('hidden');
+      }
+
+      function startMatch(selectedMode) {
+        mode = selectedMode;
+        scores = { 1: 0, 2: 0 };
+        updateScoresUI();
+        timeP1El.textContent = '';
+        timeP2El.textContent = '';
+        modeOverlay.classList.add('hidden');
+        winnerOverlay.classList.add('hidden');
+        startRound();
+      }
+
+      function startRound() {
+        clearAllTimers();
+        clearVisualFlashes();
+        isTarget = false;
+        goTime = 0;
+        timeP1El.textContent = '';
+        timeP2El.textContent = '';
+        dotsBox.classList.remove('visible');
+        dotsBox.innerHTML = '';
+        stimulusMain.style.color = '#f1f5f9';
+        stimulusMain.style.display = 'flex';
+
+        if (mode === 'classic') {
+          startClassicRound();
+        } else if (mode === 'stroop') {
+          startStroopRound();
+        } else {
+          startCountRound();
+        }
+      }
+
+      /* 1. KLASSISCH */
+      function startClassicRound() {
+        phase = 'WAITING';
+        setStimulusState('state-wait');
+        stimulusBadge.textContent = '1. KLASSISCH';
+        stimulusMain.textContent = 'WARTEN...';
+        stimulusMain.style.color = '#ffcc00';
+        stimulusSub.textContent = 'Nicht zu früh tippen! Warte auf GRÜN.';
+
+        const delay = 1800 + Math.random() * 2700;
+        schedule(() => {
+          phase = 'ACTIVE';
+          isTarget = true;
+          goTime = performance.now();
+          arena.classList.add('flash-green');
+          setStimulusState('state-go');
+          stimulusMain.textContent = 'JETZT!';
+          stimulusMain.style.color = '#00ff88';
+          stimulusSub.textContent = 'So schnell wie möglich tippen!';
+        }, delay);
+      }
+
+      /* 2. FARB-FALLE (Stroop) */
+      function startStroopRound() {
+        phase = 'WAITING';
+        setStimulusState('state-wait');
+        stimulusBadge.textContent = '2. FARB-FALLE';
+        stimulusMain.textContent = 'BEREIT?';
+        stimulusMain.style.color = '#f1f5f9';
+        stimulusSub.textContent = 'Tippe NUR, wenn Wort & Schriftfarbe gleich sind!';
+
+        const targetStep = 1 + Math.floor(Math.random() * 4); // 1..4 (guaranteed match within 5 cards)
+        let lastPair = '';
+
+        function showStep(step) {
+          if (step > targetStep) return;
+
+          let wordIdx, colorIdx;
+          if (step === targetStep) {
+            wordIdx = Math.floor(Math.random() * COLORS.length);
+            colorIdx = wordIdx;
+            isTarget = true;
+            goTime = performance.now();
+          } else {
+            let guard = 0;
+            do {
+              wordIdx = Math.floor(Math.random() * COLORS.length);
+              colorIdx = Math.floor(Math.random() * COLORS.length);
+              guard += 1;
+            } while ((wordIdx === colorIdx || `${wordIdx}-${colorIdx}` === lastPair) && guard < 20);
+            isTarget = false;
+          }
+          lastPair = `${wordIdx}-${colorIdx}`;
+
+          phase = 'TRIAL';
+          setStimulusState('');
+          stimulusMain.textContent = COLORS[wordIdx].name;
+          stimulusMain.style.color = COLORS[colorIdx].hex;
+          stimulusSub.textContent = 'Wort = Schriftfarbe?';
+
+          if (step === targetStep) {
+            schedule(() => {
+              if (phase !== 'TRIAL') return;
+              phase = 'RESOLVING';
+              isTarget = false;
+              setStimulusState('state-fail');
+              stimulusMain.textContent = 'ZU LANGSAM!';
+              stimulusMain.style.color = '#ffcc00';
+              stimulusSub.textContent = 'Niemand hat rechtzeitig getippt.';
+              schedule(startRound, 1150);
+            }, 1450);
+          } else {
+            schedule(() => showStep(step + 1), 1350);
+          }
+        }
+
+        schedule(() => showStep(0), 1000);
+      }
+
+      /* 3. ZÄHLE-DUELL */
+      function generateDotPositions(count) {
+        const boxW = 240;
+        const boxH = 200;
+        const pad = 26;
+        const minDist = 38;
+        const pts = [];
+
+        for (let i = 0; i < count; i++) {
+          let placed = false;
+          for (let attempt = 0; attempt < 90; attempt++) {
+            const x = pad + Math.random() * (boxW - pad * 2);
+            const y = pad + Math.random() * (boxH - pad * 2);
+            let ok = true;
+            for (const p of pts) {
+              const dx = p.x - x;
+              const dy = p.y - y;
+              if (Math.hypot(dx, dy) < minDist) {
+                ok = false;
+                break;
+              }
+            }
+            if (ok) {
+              pts.push({ x, y });
+              placed = true;
+              break;
+            }
+          }
+          if (!placed) {
+            pts.push({
+              x: pad + ((i * 53) % (boxW - pad * 2)),
+              y: pad + ((i * 41) % (boxH - pad * 2))
+            });
+          }
+        }
+        return pts;
+      }
+
+      function renderDots(count) {
+        dotsBox.innerHTML = '';
+        const pts = generateDotPositions(count);
+        pts.forEach((p) => {
+          const el = document.createElement('div');
+          el.className = 'dot-item';
+          el.style.left = p.x + 'px';
+          el.style.top = p.y + 'px';
+          dotsBox.appendChild(el);
+        });
+      }
+
+      function startCountRound() {
+        phase = 'WAITING';
+        targetCount = 3 + Math.floor(Math.random() * 5); // 3..7
+        const matchTrial = Math.floor(Math.random() * 4); // 0..3
+
+        setStimulusState('state-wait');
+        stimulusBadge.textContent = '3. ZÄHLE-DUELL';
+        stimulusMain.textContent = 'GESUCHT: ' + targetCount;
+        stimulusMain.style.color = '#00ff88';
+        stimulusSub.textContent = 'Merke dir die Zahl! Tippe NUR bei ' + targetCount + ' Punkten.';
+
+        function showTrial(trial) {
+          let dotCount;
+          if (trial === matchTrial) {
+            dotCount = targetCount;
+            isTarget = true;
+            goTime = performance.now();
+          } else {
+            const minC = Math.max(2, targetCount - 2);
+            const maxC = Math.min(9, targetCount + 2);
+            do {
+              dotCount = minC + Math.floor(Math.random() * (maxC - minC + 1));
+            } while (dotCount === targetCount);
+            isTarget = false;
+          }
+
+          phase = 'TRIAL';
+          setStimulusState('');
+          stimulusBadge.textContent = 'GESUCHT: ' + targetCount + ' PUNKTE';
+          stimulusMain.style.display = 'none';
+          dotsBox.classList.add('visible');
+          renderDots(dotCount);
+          stimulusSub.textContent = 'Sind es genau ' + targetCount + ' Punkte?';
+
+          // Hide dots after 550ms, keep answer window open for remainder of 1600ms
+          schedule(() => {
+            if (phase !== 'TRIAL') return;
+            dotsBox.innerHTML = '<div class="dots-question">?</div>';
+          }, 550);
+
+          if (trial === matchTrial) {
+            schedule(() => {
+              if (phase !== 'TRIAL') return;
+              phase = 'RESOLVING';
+              isTarget = false;
+              dotsBox.classList.remove('visible');
+              stimulusMain.style.display = 'flex';
+              stimulusMain.textContent = 'VERPASST!';
+              stimulusMain.style.color = '#ffcc00';
+              stimulusSub.textContent = 'Es waren genau ' + targetCount + ' Punkte.';
+              setStimulusState('state-fail');
+              schedule(startRound, 1150);
+            }, 1600);
+          } else {
+            schedule(() => showTrial(trial + 1), 1600);
+          }
+        }
+
+        schedule(() => showTrial(0), 1300);
+      }
+
+      function finishMatch(winner) {
+        clearAllTimers();
+        phase = 'OVER';
+        finalP1.textContent = String(scores[1]);
+        finalP2.textContent = String(scores[2]);
+        if (winner === 1) {
+          winnerTitle.textContent = 'SPIELER 1 (BLAU) GEWINNT!';
+          winnerTitle.style.color = '#00d4ff';
+        } else {
+          winnerTitle.textContent = 'SPIELER 2 (ROT) GEWINNT!';
+          winnerTitle.style.color = '#ff3355';
+        }
+        winnerOverlay.classList.remove('hidden');
+      }
+
+      function handlePlayerTap(player) {
+        if (phase === 'IDLE' || phase === 'RESOLVING' || phase === 'OVER') return;
+
+        const now = performance.now();
+        clearAllTimers();
+        arena.classList.remove('flash-green');
+        dotsBox.classList.remove('visible');
+        stimulusMain.style.display = 'flex';
+
+        const opponent = player === 1 ? 2 : 1;
+        const playerLabel = player === 1 ? 'Spieler 1 (Blau)' : 'Spieler 2 (Rot)';
+        const oppLabel = opponent === 1 ? 'Spieler 1 (Blau)' : 'Spieler 2 (Rot)';
+        const timeEl = player === 1 ? timeP1El : timeP2El;
+
+        if (isTarget && (phase === 'ACTIVE' || phase === 'TRIAL')) {
+          const reactionMs = Math.max(1, Math.round(now - goTime));
+          scores[player] += 1;
+          timeEl.textContent = reactionMs + ' ms';
+          pulseZone(player, false);
+          setStimulusState('state-go');
+          stimulusMain.textContent = '+1 ' + (player === 1 ? 'BLAU' : 'ROT') + '!';
+          stimulusMain.style.color = player === 1 ? '#00d4ff' : '#ff3355';
+          if (mode === 'count') {
+            stimulusSub.textContent = `Richtig! Es waren ${targetCount} Punkte (${reactionMs} ms)`;
+          } else {
+            stimulusSub.textContent = `${playerLabel} war schneller! (${reactionMs} ms)`;
+          }
+        } else {
+          // Early tap or trap! Award point to opponent
+          scores[opponent] += 1;
+          timeEl.textContent = 'FEHLER!';
+          pulseZone(player, true);
+          setStimulusState('state-fail');
+          stimulusMain.textContent = '+1 ' + (opponent === 1 ? 'BLAU' : 'ROT') + '!';
+          stimulusMain.style.color = '#ff3355';
+          if (mode === 'classic') {
+            stimulusSub.textContent = `Zu früh getippt! Punkt für ${oppLabel}.`;
+          } else if (mode === 'stroop') {
+            stimulusSub.textContent = `Farb-Falle! Nicht gleich – Punkt für ${oppLabel}.`;
+          } else {
+            stimulusSub.textContent = `Verzählt! Punkt für ${oppLabel}.`;
+          }
+        }
+
+        phase = 'RESOLVING';
+        isTarget = false;
+        updateScoresUI();
+
+        if (scores[1] >= WIN_SCORE || scores[2] >= WIN_SCORE) {
+          schedule(() => finishMatch(scores[1] >= WIN_SCORE ? 1 : 2), 950);
+        } else {
+          schedule(startRound, 1350);
+        }
+      }
+
+      // Multi-touch handler on arena using event.changedTouches
+      arena.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        lastTouchOnArena = Date.now();
+        const midX = window.innerWidth / 2;
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          const t = e.changedTouches[i];
+          const player = t.clientX < midX ? 1 : 2;
+          handlePlayerTap(player);
+          break; // First valid tap resolves the round immediately
+        }
+      }, { passive: false });
+
+      arena.addEventListener('mousedown', (e) => {
+        if (Date.now() - lastTouchOnArena < 500) return;
+        const player = e.clientX < window.innerWidth / 2 ? 1 : 2;
+        handlePlayerTap(player);
+      });
+
+      // Keyboard fallback (A for P1, L for P2)
+      window.addEventListener('keydown', (e) => {
+        if (e.repeat) return;
+        if (e.code === 'KeyA' || e.code === 'Space') handlePlayerTap(1);
+        if (e.code === 'KeyL' || e.code === 'Enter') handlePlayerTap(2);
+      });
+
+      // Mode buttons
+      document.querySelectorAll('.mode-card').forEach((btn) => {
+        bindTap(btn, () => startMatch(btn.dataset.mode));
+      });
+
+      // HUD & overlay buttons
+      bindTap(document.getElementById('menuBtn'), () => { window.location.href = '../index.html'; });
+      bindTap(document.getElementById('modeMenuBtn'), () => { window.location.href = '../index.html'; });
+      bindTap(document.getElementById('winMenuBtn'), () => { window.location.href = '../index.html'; });
+      bindTap(document.getElementById('modeSelectBtn'), openModeMenu);
+      bindTap(document.getElementById('changeModeBtn'), openModeMenu);
+      bindTap(document.getElementById('restartBtn'), () => startMatch(mode));
+      bindTap(document.getElementById('playAgainBtn'), () => startMatch(mode));
+    })();
+  </script>
+</body>
+</html>
