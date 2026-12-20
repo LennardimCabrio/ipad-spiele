@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Pipe Connect – Neon Arcade</title>
+  <style>
+    :root {
+      --bg-deep: #070913;
+      --bg-panel: rgba(16, 22, 42, 0.92);
+      --border-glass: rgba(255, 255, 255, 0.14);
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --p1: #00d4ff;
+      --neon-green: #00ff88;
+      --neon-gold: #ffcc00;
+      --neon-purple: #c04dff;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      touch-action: none;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100vh; height: 100dvh;
+      overflow: hidden; position: fixed; inset: 0; overscroll-behavior: none;
+      background:
+        radial-gradient(ellipse 65% 60% at 50% 45%, rgba(0, 212, 255, 0.12), transparent 65%),
+        var(--bg-deep);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", system-ui, sans-serif;
+    }
+
+    .app {
+      width: 100%; height: 100%;
+      display: flex; flex-direction: column;
+      padding:
+        max(10px, env(safe-area-inset-top))
+        max(16px, env(safe-area-inset-right))
+        max(10px, env(safe-area-inset-bottom))
+        max(16px, env(safe-area-inset-left));
+      gap: 10px;
+    }
+
+    .top-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-shrink: 0;
+    }
+    .hud-btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      min-height: 44px; padding: 0 15px; border-radius: 13px;
+      border: 1px solid var(--border-glass); background: var(--bg-panel);
+      color: var(--text-main); text-decoration: none;
+      font-size: 14px; font-weight: 700; cursor: pointer; white-space: nowrap;
+    }
+    .hud-btn:active { transform: scale(0.95); }
+
+    .hud-stats {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center;
+      min-height: 44px; padding: 0 16px; border-radius: 13px;
+      background: var(--bg-panel); border: 1px solid var(--border-glass);
+      font-family: ui-monospace, "SF Mono", Consolas, monospace;
+      font-size: 14.5px; font-weight: 900;
+    }
+    .c-lvl { color: var(--p1); }
+    .c-moves { color: #f8fafc; }
+    .c-tgt { color: var(--neon-green); }
+    .c-best { color: var(--neon-gold); }
+
+    .board-stage {
+      flex: 1; min-height: 0;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+    }
+
+    .board-frame {
+      padding: 12px; border-radius: 24px;
+      background: linear-gradient(160deg, #101933, #080d1c);
+      border: 2px solid rgba(0, 212, 255, 0.38);
+      box-shadow: 0 18px 52px rgba(0, 0, 0, 0.68), 0 0 32px rgba(0, 212, 255, 0.14);
+    }
+
+    .pipe-grid {
+      display: grid;
+      gap: 4px;
+    }
+
+    .cell {
+      position: relative;
+      width: var(--tile, 72px);
+      height: var(--tile, 72px);
+      border-radius: 12px;
+      background: rgba(6, 10, 22, 0.85);
+      border: 1.5px solid rgba(255, 255, 255, 0.08);
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer;
+      transition: border-color 0.14s ease, box-shadow 0.14s ease;
+    }
+    .cell:active { transform: scale(0.94); }
+    .cell.powered {
+      border-color: rgba(0, 255, 136, 0.42);
+      box-shadow: inset 0 0 14px rgba(0, 255, 136, 0.16);
+    }
+    .cell.source {
+      border-color: rgba(0, 212, 255, 0.72);
+      background: rgba(0, 212, 255, 0.1);
+    }
+    .cell.target.powered {
+      border-color: #ffcc00;
+      background: rgba(255, 204, 0, 0.14);
+      box-shadow: 0 0 18px rgba(255, 204, 0, 0.45);
+    }
+
+    .cell svg {
+      width: 100%; height: 100%; display: block;
+      transition: transform 0.14s ease-out;
+      pointer-events: none;
+    }
+
+    .hint-line {
+      font-size: 12.5px; font-weight: 700; color: var(--text-muted);
+      letter-spacing: 0.06em; text-transform: uppercase; text-align: center;
+    }
+
+    .overlay {
+      position: fixed; inset: 0; z-index: 40;
+      display: flex; align-items: center; justify-content: center; padding: 20px;
+      background: rgba(6, 8, 18, 0.78);
+      backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px);
+    }
+    .overlay.hidden { display: none; }
+    .modal {
+      width: min(460px, 92vw); padding: 28px; border-radius: 26px; text-align: center;
+      background: linear-gradient(160deg, #161f40, #0a0f22);
+      border: 2px solid rgba(0, 255, 136, 0.55);
+    }
+    .modal h1 { margin: 0 0 8px; font-size: 32px; font-weight: 900; color: var(--neon-green); }
+    .modal p { margin: 0 0 20px; font-size: 15px; color: #cbd5e1; line-height: 1.5; }
+    .btn-row { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-height: 50px; padding: 0 22px; border-radius: 14px; border: none;
+      font-size: 15px; font-weight: 800; cursor: pointer; text-decoration: none;
+    }
+    .btn-primary { background: linear-gradient(135deg, var(--neon-green), #00b86b); color: #031f13; }
+    .btn-sec { background: rgba(255, 255, 255, 0.09); border: 1px solid var(--border-glass); color: var(--text-main); }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="top-bar">
+      <a id="menuBtn" class="hud-btn" href="../index.html">← Menü</a>
+      <div class="hud-stats" aria-live="polite">
+        <span class="c-lvl">LVL <span id="levelEl">1</span></span>
+        <span style="color:rgba(255,255,255,0.22)">|</span>
+        <span class="c-moves">ZÜGE: <span id="movesEl">0</span></span>
+        <span style="color:rgba(255,255,255,0.22)">|</span>
+        <span class="c-tgt">💡 <span id="litEl">0/0</span></span>
+        <span style="color:rgba(255,255,255,0.22)">|</span>
+        <span class="c-best">🏆 Lvl <span id="bestEl">0</span></span>
+      </div>
+      <button id="restartBtn" class="hud-btn" type="button">↻ Neustart</button>
+    </header>
+
+    <main id="boardStage" class="board-stage" aria-label="Stromkreis Spielfeld">
+      <div class="board-frame">
+        <div id="gridEl" class="pipe-grid"></div>
+      </div>
+      <div class="hint-line">Tippe auf Rohre zum Drehen (90°) • Verbinde ⚡ mit allen 💡</div>
+    </main>
+  </div>
+
+  <div id="winOverlay" class="overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal">
+      <h1>STROMKREIS AKTIV!</h1>
+      <p id="winDesc"></p>
+      <div class="btn-row">
+        <button id="nextLvlBtn" class="btn btn-primary" type="button">Nächstes Level →</button>
+        <a id="winMenuBtn" class="btn btn-sec" href="../index.html">← Zum Menü</a>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      ['gesturestart', 'gesturechange', 'gestureend', 'dblclick'].forEach((evt) => {
+        document.addEventListener(evt, (e) => e.preventDefault(), { passive: false });
+      });
+      document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+
+      function bindTap(el, handler) {
+        let lastTouch = 0;
+        el.addEventListener('touchstart', (e) => {
+          e.preventDefault(); e.stopPropagation(); lastTouch = Date.now(); handler(e);
+        }, { passive: false });
+        el.addEventListener('click', (e) => {
+          if (Date.now() - lastTouch < 500) { e.preventDefault(); return; }
+          handler(e);
+        });
+      }
+
+      const STORAGE_KEY = 'neon_arcade_pipe_best';
+      function loadBest() {
+        try { return parseInt(localStorage.getItem(STORAGE_KEY), 10) || 0; } catch (e) { return 0; }
+      }
+      function saveBest(val) {
+        try { localStorage.setItem(STORAGE_KEY, String(val)); } catch (e) {}
+      }
+
+      // Direction bits: 0=Top(N), 1=Right(E), 2=Bottom(S), 3=Left(W)
+      const DR = [-1, 0, 1, 0];
+      const DC = [0, 1, 0, -1];
+      const OPP = [2, 3, 0, 1];
+
+      const boardStage = document.getElementById('boardStage');
+      const gridEl = document.getElementById('gridEl');
+      const levelEl = document.getElementById('levelEl');
+      const movesEl = document.getElementById('movesEl');
+      const litEl = document.getElementById('litEl');
+      const bestEl = document.getElementById('bestEl');
+      const winOverlay = document.getElementById('winOverlay');
+      const winDesc = document.getElementById('winDesc');
+
+      let level = 1;
+      let bestLevel = loadBest();
+      let size = 5;
+      let moves = 0;
+      let tiles = [];
+      let tileEls = [];
+      let won = false;
+      let sourcePos = { r: 0, c: 0 };
+
+      function getGridSize(lvl) {
+        if (lvl <= 3) return 5;
+        if (lvl <= 7) return 6;
+        return 7;
+      }
+
+      function getOpenDirs(tile) {
+        const res = [];
+        for (let d = 0; d < 4; d++) {
+          if (tile.baseDirs.includes(d)) res.push((d + tile.rot) % 4);
+        }
+        return res;
+      }
+
+      function generateCircuit(lvl) {
+        level = lvl;
+        size = getGridSize(lvl);
+        moves = 0;
+        won = false;
+        winOverlay.classList.add('hidden');
+
+        // Build random spanning tree via randomized DFS => 100% connected & solvable!
+        const adj = Array.from({ length: size }, () => Array.from({ length: size }, () => new Set()));
+        const visited = Array.from({ length: size }, () => Array(size).fill(false));
+        const sr = Math.floor(size / 2);
+        const sc = Math.floor(size / 2);
+        sourcePos = { r: sr, c: sc };
+
+        function carve(r, c) {
+          visited[r][c] = true;
+          const dirs = [0, 1, 2, 3].sort(() => Math.random() - 0.5);
+          for (const d of dirs) {
+            const nr = r + DR[d];
+            const nc = c + DC[d];
+            if (nr >= 0 && nr < size && nc >= 0 && nc < size && !visited[nr][nc]) {
+              adj[r][c].add(d);
+              adj[nr][nc].add(OPP[d]);
+              carve(nr, nc);
+            }
+          }
+        }
+        carve(sr, sc);
+
+        // Identify leaf endpoints for target lamps (keep 2..5 targets depending on level)
+        const leaves = [];
+        for (let r = 0; r < size; r++) {
+          for (let c = 0; c < size; c++) {
+            if ((r !== sr || c !== sc) && adj[r][c].size === 1) {
+              leaves.push({ r, c });
+            }
+          }
+        }
+        leaves.sort(() => Math.random() - 0.5);
+        const targetCount = Math.min(leaves.length, Math.max(2, Math.min(5, 1 + Math.ceil(lvl / 2))));
+        const targetSet = new Set(leaves.slice(0, targetCount).map((p) => p.r + ',' + p.c));
+
+        tiles = Array.from({ length: size }, (_, r) =>
+          Array.from({ length: size }, (_, c) => {
+            const baseDirs = [...adj[r][c]];
+            const rot = Math.floor(Math.random() * 4);
+            return {
+              r, c,
+              baseDirs,
+              rot,
+              visualAngle: rot * 90,
+              isSource: r === sr && c === sc,
+              isTarget: targetSet.has(r + ',' + c),
+              powered: false
+            };
+          })
+        );
+
+        buildDOM();
+        computeSizing();
+        updatePower();
+
+        // Ensure not already solved on spawn
+        if (allTargetsPowered()) {
+          const r = sourcePos.r, c = sourcePos.c;
+          tiles[r][c].rot = (tiles[r][c].rot + 1) % 4;
+          tiles[r][c].visualAngle += 90;
+          updatePower();
+        }
+        renderAll();
+      }
+
+      function computeSizing() {
+        const rect = boardStage.getBoundingClientRect();
+        const avail = Math.min(rect.width - 42, rect.height - 64, 540);
+        const tilePx = Math.floor(Math.max(40, (avail - 4 * (size - 1)) / size));
+        gridEl.style.setProperty('--tile', tilePx + 'px');
+        gridEl.style.gridTemplateColumns = `repeat(${size}, ${tilePx}px)`;
+        gridEl.style.gridTemplateRows = `repeat(${size}, ${tilePx}px)`;
+      }
+
+      function pipeSVG(tile) {
+        const col = tile.powered ? '#00ff88' : '#334a7a';
+        const glow = tile.powered ? 'stroke-opacity="1"' : 'stroke-opacity="0.9"';
+        const inner = tile.powered ? '#d8ffec' : '#1b2848';
+        let paths = '';
+        tile.baseDirs.forEach((d) => {
+          const x2 = d === 1 ? 64 : (d === 3 ? 0 : 32);
+          const y2 = d === 2 ? 64 : (d === 0 ? 0 : 32);
+          paths += `<line x1="32" y1="32" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="14" stroke-linecap="round" ${glow}/>`;
+          paths += `<line x1="32" y1="32" x2="${x2}" y2="${y2}" stroke="${inner}" stroke-width="4" stroke-linecap="round"/>`;
+        });
+        let center = `<circle cx="32" cy="32" r="9" fill="${col}"/>`;
+        if (tile.isSource) {
+          center = `<circle cx="32" cy="32" r="17" fill="#00d4ff" stroke="#e0fbff" stroke-width="3"/>`;
+        } else if (tile.isTarget) {
+          const tc = tile.powered ? '#ffcc00' : '#475569';
+          center = `<circle cx="32" cy="32" r="15" fill="${tc}" stroke="${tile.powered ? '#ffffff' : '#94a3b8'}" stroke-width="3"/>`;
+        }
+        return `<svg viewBox="0 0 64 64" style="transform:rotate(${tile.visualAngle}deg)">${paths}${center}</svg>`;
+      }
+
+      function buildDOM() {
+        gridEl.innerHTML = '';
+        tileEls = [];
+        for (let r = 0; r < size; r++) {
+          const row = [];
+          for (let c = 0; c < size; c++) {
+            const el = document.createElement('div');
+            el.className = 'cell';
+            bindTap(el, () => rotateTile(r, c));
+            gridEl.appendChild(el);
+            row.push(el);
+          }
+          tileEls.push(row);
+        }
+      }
+
+      function updatePower() {
+        for (let r = 0; r < size; r++) {
+          for (let c = 0; c < size; c++) tiles[r][c].powered = false;
+        }
+        const queue = [sourcePos];
+        tiles[sourcePos.r][sourcePos.c].powered = true;
+
+        while (queue.length > 0) {
+          const { r, c } = queue.shift();
+          const cur = tiles[r][c];
+          const dirs = getOpenDirs(cur);
+          for (const d of dirs) {
+            const nr = r + DR[d];
+            const nc = c + DC[d];
+            if (nr < 0 || nr >= size || nc < 0 || nc >= size) continue;
+            const nxt = tiles[nr][nc];
+            if (nxt.powered) continue;
+            const nxtDirs = getOpenDirs(nxt);
+            if (nxtDirs.includes(OPP[d])) {
+              nxt.powered = true;
+              queue.push({ r: nr, c: nc });
+            }
+          }
+        }
+      }
+
+      function countTargets() {
+        let total = 0, lit = 0;
+        for (let r = 0; r < size; r++) {
+          for (let c = 0; c < size; c++) {
+            if (tiles[r][c].isTarget) {
+              total += 1;
+              if (tiles[r][c].powered) lit += 1;
+            }
+          }
+        }
+        return { total, lit };
+      }
+
+      function allTargetsPowered() {
+        const { total, lit } = countTargets();
+        return total > 0 && lit === total;
+      }
+
+      function renderAll() {
+        for (let r = 0; r < size; r++) {
+          for (let c = 0; c < size; c++) {
+            const t = tiles[r][c];
+            const el = tileEls[r][c];
+            el.className = 'cell';
+            if (t.powered) el.classList.add('powered');
+            if (t.isSource) el.classList.add('source');
+            if (t.isTarget) el.classList.add('target');
+            el.innerHTML = pipeSVG(t);
+          }
+        }
+        const { total, lit } = countTargets();
+        levelEl.textContent = String(level);
+        movesEl.textContent = String(moves);
+        litEl.textContent = `${lit}/${total}`;
+        bestEl.textContent = String(bestLevel);
+      }
+
+      function rotateTile(r, c) {
+        if (won) return;
+        const t = tiles[r][c];
+        t.rot = (t.rot + 1) % 4;
+        t.visualAngle += 90;
+        moves += 1;
+        updatePower();
+        renderAll();
+
+        if (allTargetsPowered()) {
+          won = true;
+          if (level > bestLevel) {
+            bestLevel = level;
+            saveBest(bestLevel);
+          }
+          bestEl.textContent = String(bestLevel);
+          winDesc.textContent = `Alle Ziel-Knoten in Level ${level} leuchten! Benötigte Züge: ${moves}.`;
+          setTimeout(() => winOverlay.classList.remove('hidden'), 260);
+        }
+      }
+
+      bindTap(document.getElementById('menuBtn'), () => { window.location.href = '../index.html'; });
+      bindTap(document.getElementById('winMenuBtn'), () => { window.location.href = '../index.html'; });
+      bindTap(document.getElementById('restartBtn'), () => generateCircuit(1));
+      bindTap(document.getElementById('nextLvlBtn'), () => generateCircuit(level + 1));
+
+      window.addEventListener('resize', computeSizing);
+      window.addEventListener('orientationchange', () => setTimeout(computeSizing, 100));
+
+      generateCircuit(1);
+    })();
+  </script>
+</body>
+</html>

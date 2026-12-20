@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Speed-Sorting – Neon Arcade Duo</title>
+  <style>
+    :root {
+      --bg-deep: #070913;
+      --border-glass: rgba(255, 255, 255, 0.14);
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --p1: #00d4ff;
+      --p2: #ff3355;
+      --neon-green: #00ff88;
+      --neon-gold: #ffcc00;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      touch-action: none;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100vh; height: 100dvh;
+      overflow: hidden; position: fixed; inset: 0; overscroll-behavior: none;
+      background: var(--bg-deep); color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", system-ui, sans-serif;
+    }
+
+    .top-hud {
+      position: fixed;
+      top: max(8px, env(safe-area-inset-top));
+      left: 50%; transform: translateX(-50%);
+      z-index: 30;
+      display: flex; align-items: center; gap: 10px;
+      padding: 5px 10px; border-radius: 16px;
+      background: rgba(10, 14, 28, 0.92);
+      border: 1px solid var(--border-glass);
+      white-space: nowrap;
+    }
+
+    .hud-btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-height: 44px; padding: 0 14px; border-radius: 12px;
+      border: 1px solid var(--border-glass); background: rgba(255, 255, 255, 0.07);
+      color: var(--text-main); text-decoration: none;
+      font-size: 13px; font-weight: 700; cursor: pointer;
+    }
+    .hud-btn:active { transform: scale(0.95); }
+
+    .score-pill {
+      display: inline-flex; align-items: center; gap: 10px;
+      padding: 0 14px; min-height: 44px; border-radius: 12px;
+      background: rgba(7, 9, 19, 0.78); border: 1px solid rgba(255, 255, 255, 0.12);
+      font-weight: 900; font-size: 14px;
+    }
+    .num { font-family: ui-monospace, "SF Mono", Consolas, monospace; font-size: 22px; }
+    .c1 { color: var(--p1); }
+    .c2 { color: var(--p2); }
+
+    .arena {
+      width: 100%; height: 100%;
+      display: grid; grid-template-columns: 1fr 1fr;
+    }
+    .divider {
+      position: fixed; top: 0; bottom: 0; left: 50%; width: 3px;
+      transform: translateX(-50%); background: rgba(255, 255, 255, 0.18); z-index: 5;
+      pointer-events: none;
+    }
+
+    .half {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding:
+        max(68px, calc(env(safe-area-inset-top) + 60px))
+        clamp(14px, 2.5vw, 32px)
+        max(18px, env(safe-area-inset-bottom))
+        clamp(14px, 2.5vw, 32px);
+      gap: 12px;
+      min-height: 0;
+    }
+
+    .half-p1 { background: radial-gradient(circle at 30% 50%, rgba(0, 212, 255, 0.13), #070b18 75%); }
+    .half-p2 { background: radial-gradient(circle at 70% 50%, rgba(255, 51, 85, 0.13), #180812 75%); }
+
+    .p-header {
+      width: 100%; max-width: 440px;
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 10px; flex-shrink: 0;
+    }
+    .p-title { font-size: clamp(16px, 2vw, 22px); font-weight: 900; text-transform: uppercase; letter-spacing: 0.06em; }
+    .half-p1 .p-title { color: var(--p1); }
+    .half-p2 .p-title { color: var(--p2); }
+
+    .next-badge {
+      padding: 6px 14px; border-radius: 12px;
+      font-family: ui-monospace, "SF Mono", Consolas, monospace;
+      font-size: 16px; font-weight: 900;
+      background: rgba(10, 15, 32, 0.9);
+    }
+    .half-p1 .next-badge { border: 1.5px solid var(--p1); color: #dff8ff; }
+    .half-p2 .next-badge { border: 1.5px solid var(--p2); color: #ffe2e8; }
+
+    .grid-wrap {
+      width: 100%; max-width: 440px;
+      aspect-ratio: 1 / 1;
+      max-height: calc(100dvh - 160px);
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      grid-template-rows: repeat(4, 1fr);
+      gap: 9px;
+    }
+
+    .tile {
+      border-radius: 16px;
+      border: 2px solid rgba(255, 255, 255, 0.18);
+      background: rgba(18, 26, 52, 0.95);
+      color: #f8fafc;
+      font-family: ui-monospace, "SF Mono", Consolas, monospace;
+      font-size: clamp(24px, 3.6vw, 40px);
+      font-weight: 900;
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer;
+      transition: transform 0.07s ease, opacity 0.16s ease, background 0.12s ease;
+    }
+    .half-p1 .tile { border-color: rgba(0, 212, 255, 0.36); }
+    .half-p2 .tile { border-color: rgba(255, 51, 85, 0.36); }
+    .tile:active { transform: scale(0.92); }
+
+    .tile.done {
+      opacity: 0.14;
+      background: rgba(0, 255, 136, 0.25);
+      border-color: var(--neon-green);
+      transform: scale(0.88);
+      pointer-events: none;
+    }
+
+    .tile.wrong {
+      background: #dc2626 !important;
+      border-color: #fecaca !important;
+      animation: wrongShake 0.22s ease;
+    }
+    @keyframes wrongShake {
+      0%, 100% { transform: translateX(0); }
+      30% { transform: translateX(-6px); }
+      70% { transform: translateX(6px); }
+    }
+
+    .timer-line {
+      font-family: ui-monospace, "SF Mono", Consolas, monospace;
+      font-size: 15px; font-weight: 800; color: var(--text-muted);
+    }
+
+    .countdown-overlay {
+      position: fixed; inset: 0; z-index: 35;
+      display: flex; align-items: center; justify-content: center;
+      font-family: ui-monospace, "SF Mono", Consolas, monospace;
+      font-size: clamp(72px, 14vw, 140px); font-weight: 900;
+      color: var(--neon-gold);
+      text-shadow: 0 0 42px rgba(255, 204, 0, 0.7);
+      background: rgba(6, 8, 18, 0.55);
+      pointer-events: none;
+    }
+    .hidden { display: none !important; }
+
+    .overlay {
+      position: fixed; inset: 0; z-index: 40;
+      display: flex; align-items: center; justify-content: center; padding: 20px;
+      background: rgba(6, 8, 18, 0.84);
+      backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+    }
+    .modal {
+      width: min(490px, 92vw); padding: 28px; border-radius: 26px; text-align: center;
+      background: linear-gradient(160deg, #161f40, #0a0f22);
+      border: 2px solid var(--border-glass);
+    }
+    .modal h1 { margin: 0 0 8px; font-size: clamp(26px, 4vw, 38px); font-weight: 900; }
+    .modal p { margin: 0 0 20px; font-size: 15px; color: #cbd5e1; line-height: 1.5; }
+    .btn-row { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-height: 50px; padding: 0 24px; border-radius: 14px; border: none;
+      font-size: 15px; font-weight: 900; cursor: pointer; text-decoration: none;
+    }
+    .btn-primary { background: linear-gradient(135deg, var(--neon-green), #00b86b); color: #031f13; }
+    .btn-sec { background: rgba(255, 255, 255, 0.09); border: 1px solid var(--border-glass); color: var(--text-main); }
+  </style>
+</head>
+<body>
+  <nav class="top-hud" aria-label="Spielsteuerung">
+    <a id="menuBtn" class="hud-btn" href="../index.html">← Menü</a>
+    <div class="score-pill" aria-live="polite">
+      <span class="c1">Blau <span id="score1" class="num">0</span></span>
+      <span style="color:#64748b">:</span>
+      <span class="c2"><span id="score2" class="num">0</span> Rot</span>
+      <span style="font-size:11px;color:#94a3b8;">(Sieg bei 3)</span>
+    </div>
+    <button id="restartBtn" class="hud-btn" type="button">↻ Neustart</button>
+  </nav>
+
+  <main class="arena">
+    <section class="half half-p1">
+      <div class="p-header">
+        <span class="p-title">Spieler 1 • Blau</span>
+        <span id="next1" class="next-badge">Nächste: 1</span>
+      </div>
+      <div id="grid1" class="grid-wrap" aria-label="Zahlenfeld Spieler 1"></div>
+      <div id="timer1" class="timer-line">0.00 s</div>
+    </section>
+
+    <section class="half half-p2">
+      <div class="p-header">
+        <span class="p-title">Spieler 2 • Rot</span>
+        <span id="next2" class="next-badge">Nächste: 1</span>
+      </div>
+      <div id="grid2" class="grid-wrap" aria-label="Zahlenfeld Spieler 2"></div>
+      <div id="timer2" class="timer-line">0.00 s</div>
+    </section>
+  </main>
+
+  <div class="divider"></div>
+  <div id="countdownEl" class="countdown-overlay hidden">3</div>
+
+  <div id="overlay" class="overlay">
+    <div class="modal">
+      <h1 id="modalTitle" style="color:#00ff88;">SPEED-SORTING</h1>
+      <p id="modalDesc">Beide Spieler haben gleichzeitig ein eigenes <strong>4×4-Feld</strong> mit gemischten Zahlen von <strong>1 bis 16</strong>. Wer zuerst alle Zahlen in richtiger Reihenfolge wegtippt, gewinnt die Runde!</p>
+      <div class="btn-row">
+        <button id="modalActionBtn" class="btn btn-primary" type="button">Runde starten</button>
+        <a id="modalMenuBtn" class="btn btn-sec" href="../index.html">← Zum Menü</a>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      ['gesturestart', 'gesturechange', 'gestureend', 'dblclick'].forEach((evt) => {
+        document.addEventListener(evt, (e) => e.preventDefault(), { passive: false });
+      });
+      document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+
+      function bindTap(el, handler) {
+        let lastTouch = 0;
+        el.addEventListener('touchstart', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          lastTouch = Date.now();
+          handler(e);
+        }, { passive: false });
+        el.addEventListener('click', (e) => {
+          if (Date.now() - lastTouch < 500) { e.preventDefault(); return; }
+          handler(e);
+        });
+      }
+
+      const WIN_SCORE = 3;
+      const score1El = document.getElementById('score1');
+      const score2El = document.getElementById('score2');
+      const next1El = document.getElementById('next1');
+      const next2El = document.getElementById('next2');
+      const grid1El = document.getElementById('grid1');
+      const grid2El = document.getElementById('grid2');
+      const timer1El = document.getElementById('timer1');
+      const timer2El = document.getElementById('timer2');
+      const countdownEl = document.getElementById('countdownEl');
+      const overlay = document.getElementById('overlay');
+      const modalTitle = document.getElementById('modalTitle');
+      const modalDesc = document.getElementById('modalDesc');
+      const modalActionBtn = document.getElementById('modalActionBtn');
+
+      let scores = { 1: 0, 2: 0 };
+      let nextNum = { 1: 1, 2: 1 };
+      let phase = 'START'; // 'START' | 'COUNTDOWN' | 'PLAYING' | 'ROUND_END' | 'MATCH_END'
+      let startTime = 0;
+      let cdTimer = 0;
+
+      function shuffled1to16() {
+        const arr = Array.from({ length: 16 }, (_, i) => i + 1);
+        for (let i = arr.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = arr[i]; arr[i] = arr[j]; arr[j] = tmp;
+        }
+        return arr;
+      }
+
+      function buildPlayerGrid(playerNum, container) {
+        container.innerHTML = '';
+        const nums = shuffled1to16();
+        nums.forEach((n) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'tile';
+          btn.textContent = String(n);
+          // Multi-touch instant response per tile
+          let lastT = 0;
+          btn.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            lastT = Date.now();
+            handleTileTap(playerNum, n, btn);
+          }, { passive: false });
+          btn.addEventListener('mousedown', (e) => {
+            if (Date.now() - lastT < 500) return;
+            handleTileTap(playerNum, n, btn);
+          });
+          container.appendChild(btn);
+        });
+      }
+
+      function handleTileTap(player, num, btn) {
+        if (phase !== 'PLAYING') return;
+        if (num === nextNum[player]) {
+          btn.classList.add('done');
+          nextNum[player] += 1;
+          const nextEl = player === 1 ? next1El : next2El;
+          if (nextNum[player] > 16) {
+            nextEl.textContent = 'FERTIG!';
+            finishRound(player);
+          } else {
+            nextEl.textContent = 'Nächste: ' + nextNum[player];
+          }
+        } else if (num > nextNum[player]) {
+          btn.classList.remove('wrong');
+          void btn.offsetWidth;
+          btn.classList.add('wrong');
+          setTimeout(() => btn.classList.remove('wrong'), 240);
+        }
+      }
+
+      function updateScores() {
+        score1El.textContent = String(scores[1]);
+        score2El.textContent = String(scores[2]);
+      }
+
+      function startRound() {
+        overlay.classList.add('hidden');
+        nextNum = { 1: 1, 2: 1 };
+        next1El.textContent = 'Nächste: 1';
+        next2El.textContent = 'Nächste: 1';
+        timer1El.textContent = '0.00 s';
+        timer2El.textContent = '0.00 s';
+        buildPlayerGrid(1, grid1El);
+        buildPlayerGrid(2, grid2El);
+        phase = 'COUNTDOWN';
+        cdTimer = 2.1;
+        countdownEl.classList.remove('hidden');
+        countdownEl.textContent = '3';
+      }
+
+      function resetMatch() {
+        scores = { 1: 0, 2: 0 };
+        updateScores();
+        startRound();
+      }
+
+      function finishRound(winner) {
+        const secs = ((performance.now() - startTime) / 1000).toFixed(2);
+        scores[winner] += 1;
+        updateScores();
+        if (winner === 1) timer1El.textContent = secs + ' s ✓';
+        else timer2El.textContent = secs + ' s ✓';
+
+        if (scores[winner] >= WIN_SCORE) {
+          phase = 'MATCH_END';
+          modalTitle.textContent = winner === 1 ? 'SPIELER 1 (BLAU) GEWINNT!' : 'SPIELER 2 (ROT) GEWINNT!';
+          modalTitle.style.color = winner === 1 ? '#00d4ff' : '#ff3355';
+          modalDesc.textContent = `Endstand: ${scores[1]} : ${scores[2]} (letzte Runde in ${secs} s geschafft!)`;
+          modalActionBtn.textContent = 'Nochmal spielen';
+        } else {
+          phase = 'ROUND_END';
+          modalTitle.textContent = winner === 1 ? 'BLAU WAR SCHNELLER!' : 'ROT WAR SCHNELLER!';
+          modalTitle.style.color = winner === 1 ? '#00d4ff' : '#ff3355';
+          modalDesc.textContent = `Alle 16 Zahlen in nur ${secs} Sekunden weggetippt!`;
+          modalActionBtn.textContent = 'Nächste Runde →';
+        }
+        overlay.classList.remove('hidden');
+      }
+
+      bindTap(document.getElementById('menuBtn'), () => { window.location.href = '../index.html'; });
+      bindTap(document.getElementById('modalMenuBtn'), () => { window.location.href = '../index.html'; });
+      bindTap(document.getElementById('restartBtn'), resetMatch);
+      bindTap(modalActionBtn, () => {
+        if (phase === 'ROUND_END') startRound();
+        else resetMatch();
+      });
+
+      buildPlayerGrid(1, grid1El);
+      buildPlayerGrid(2, grid2El);
+
+      let lastTime = performance.now();
+      function loop(now) {
+        const dt = Math.min((now - lastTime) / 1000, 0.033);
+        lastTime = now;
+        if (phase === 'COUNTDOWN') {
+          cdTimer -= dt;
+          countdownEl.textContent = cdTimer > 0.1 ? String(Math.max(1, Math.ceil(cdTimer / 0.7))) : 'LOS!';
+          if (cdTimer <= 0) {
+            countdownEl.classList.add('hidden');
+            phase = 'PLAYING';
+            startTime = performance.now();
+          }
+        } else if (phase === 'PLAYING') {
+          const t = ((now - startTime) / 1000).toFixed(2) + ' s';
+          timer1El.textContent = t;
+          timer2El.textContent = t;
+        }
+        requestAnimationFrame(loop);
+      }
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>

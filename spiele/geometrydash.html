@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Neon Dash – Neon Arcade</title>
+  <style>
+    :root {
+      --bg-deep: #070913;
+      --border-glass: rgba(255, 255, 255, 0.14);
+      --text-main: #f1f5f9;
+      --p1: #00d4ff;
+      --p2: #ff3355;
+      --neon-green: #00ff88;
+      --neon-gold: #ffcc00;
+      --neon-purple: #c04dff;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      touch-action: none;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100vh; height: 100dvh;
+      overflow: hidden; position: fixed; inset: 0; overscroll-behavior: none;
+      background: var(--bg-deep); color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", system-ui, sans-serif;
+    }
+
+    #gameCanvas { display: block; width: 100%; height: 100%; cursor: pointer; }
+
+    .top-bar {
+      position: fixed;
+      top: max(10px, env(safe-area-inset-top));
+      left: max(14px, env(safe-area-inset-left));
+      right: max(14px, env(safe-area-inset-right));
+      z-index: 20;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      pointer-events: none;
+    }
+    .hud-btn {
+      pointer-events: auto;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      min-height: 44px; padding: 0 15px; border-radius: 13px;
+      border: 1px solid var(--border-glass);
+      background: rgba(12, 17, 35, 0.86);
+      color: var(--text-main); text-decoration: none;
+      font-size: 14px; font-weight: 700; cursor: pointer; white-space: nowrap;
+      backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    }
+    .hud-btn:active { transform: scale(0.95); }
+
+    .hud-stats {
+      display: flex; align-items: center; gap: 10px;
+      min-height: 44px; padding: 0 16px; border-radius: 14px;
+      background: rgba(12, 17, 35, 0.86);
+      border: 1px solid var(--border-glass);
+      font-family: ui-monospace, "SF Mono", Consolas, monospace;
+      font-size: 15px; font-weight: 900; white-space: nowrap;
+      backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    }
+    .c-score { color: var(--p1); }
+    .c-best { color: var(--neon-gold); }
+    .c-att { color: var(--neon-purple); }
+
+    .overlay {
+      position: fixed; inset: 0; z-index: 30;
+      display: flex; align-items: center; justify-content: center; padding: 20px;
+      background: rgba(6, 8, 18, 0.7);
+      backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px);
+    }
+    .overlay.hidden { display: none; }
+    .modal {
+      width: min(440px, 92vw); padding: 28px; border-radius: 26px; text-align: center;
+      background: linear-gradient(160deg, #162040, #0a0f22);
+      border: 2px solid rgba(192, 77, 255, 0.55);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.8);
+    }
+    .modal h1 { margin: 0 0 8px; font-size: 34px; font-weight: 900; color: var(--neon-purple); }
+    .modal p { margin: 0 0 20px; font-size: 15px; color: #cbd5e1; line-height: 1.5; }
+    .btn-row { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-height: 50px; padding: 0 24px; border-radius: 14px; border: none;
+      font-size: 15px; font-weight: 800; cursor: pointer; text-decoration: none;
+    }
+    .btn-primary { background: linear-gradient(135deg, var(--neon-purple), #7b2cff); color: #ffffff; }
+    .btn-sec { background: rgba(255, 255, 255, 0.09); border: 1px solid var(--border-glass); color: var(--text-main); }
+
+    .record-badge {
+      display: inline-block; margin-bottom: 8px; padding: 4px 12px; border-radius: 999px;
+      background: rgba(255, 204, 0, 0.18); border: 1px solid rgba(255, 204, 0, 0.55);
+      color: #ffe680; font-size: 12px; font-weight: 800;
+    }
+    .record-badge.hidden { display: none; }
+  </style>
+</head>
+<body>
+  <canvas id="gameCanvas" aria-label="Neon Dash Spielfeld"></canvas>
+
+  <header class="top-bar">
+    <a id="menuBtn" class="hud-btn" href="../index.html">← Menü</a>
+    <div class="hud-stats" aria-live="polite">
+      <span class="c-score">PKT: <span id="scoreEl">0</span></span>
+      <span style="color:rgba(255,255,255,0.22)">|</span>
+      <span class="c-best">🏆 <span id="bestEl">0</span></span>
+      <span style="color:rgba(255,255,255,0.22)">|</span>
+      <span class="c-att">#<span id="attEl">1</span></span>
+    </div>
+    <button id="restartBtn" class="hud-btn" type="button">↻ Neustart</button>
+  </header>
+
+  <div id="overOverlay" class="overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal">
+      <div id="recordBadge" class="record-badge hidden">★ Neuer Highscore!</div>
+      <h1 style="color:#ff3355;">ZERSTÖRT!</h1>
+      <p id="overDesc">Punkte: 0 • Highscore: 0</p>
+      <div class="btn-row">
+        <button id="againBtn" class="btn btn-primary" type="button">Nochmal!</button>
+        <a id="overMenuBtn" class="btn btn-sec" href="../index.html">← Zum Menü</a>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      ['gesturestart', 'gesturechange', 'gestureend', 'dblclick'].forEach((evt) => {
+        document.addEventListener(evt, (e) => e.preventDefault(), { passive: false });
+      });
+      document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+
+      function bindTap(el, handler) {
+        let lastTouch = 0;
+        el.addEventListener('touchstart', (e) => {
+          e.preventDefault(); e.stopPropagation(); lastTouch = Date.now(); handler(e);
+        }, { passive: false });
+        el.addEventListener('click', (e) => {
+          if (Date.now() - lastTouch < 500) { e.preventDefault(); return; }
+          handler(e);
+        });
+      }
+
+      const STORAGE_KEY = 'neon_arcade_gd_best';
+      function loadBest() {
+        try { return parseInt(localStorage.getItem(STORAGE_KEY), 10) || 0; } catch (e) { return 0; }
+      }
+      function saveBest(val) {
+        try { localStorage.setItem(STORAGE_KEY, String(val)); } catch (e) {}
+      }
+
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+      const scoreEl = document.getElementById('scoreEl');
+      const bestEl = document.getElementById('bestEl');
+      const attEl = document.getElementById('attEl');
+      const overOverlay = document.getElementById('overOverlay');
+      const overDesc = document.getElementById('overDesc');
+      const recordBadge = document.getElementById('recordBadge');
+
+      // Virtual 720p vertical scale
+      const VH = 720;
+      const GROUND_Y = 560;
+      const CUBE_SIZE = 48;
+      const GRAVITY = 2650;
+      const JUMP_VY = -855;
+      const PAD_VY = -1140;
+
+      let vw = 1080, scale = 1, dpr = 1;
+      let phase = 'READY'; // 'READY' | 'PLAYING' | 'DEAD'
+      let score = 0, best = loadBest(), attempt = 1;
+      let worldX = 0, speed = 470;
+      let cube = { x: 240, y: GROUND_Y - CUBE_SIZE, vy: 0, rot: 0, grounded: true };
+      let holdingJump = false;
+      let jumpBuffer = 0;
+      let nextChunkX = 680;
+      let obstacles = []; // { type: 'spike'|'block'|'pad', x, y, w, h }
+      let particles = [];
+      let trail = [];
+      let flashAlpha = 0;
+
+      function resizeCanvas() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+        canvas.style.width = w + 'px';
+        canvas.style.height = h + 'px';
+        scale = h / VH;
+        vw = w / scale;
+        cube.x = Math.min(270, Math.max(150, vw * 0.24));
+      }
+
+      function updateHUD() {
+        scoreEl.textContent = String(Math.floor(score));
+        bestEl.textContent = String(best);
+        attEl.textContent = String(attempt);
+      }
+
+      function spawnChunk() {
+        const x = nextChunkX;
+        const pattern = Math.floor(Math.random() * 6);
+        const S = 44;
+
+        if (pattern === 0) {
+          // Single spike
+          obstacles.push({ type: 'spike', x, y: GROUND_Y - S, w: S, h: S });
+          nextChunkX = x + 360;
+        } else if (pattern === 1) {
+          // Double spike
+          obstacles.push({ type: 'spike', x, y: GROUND_Y - S, w: S, h: S });
+          obstacles.push({ type: 'spike', x: x + S, y: GROUND_Y - S, w: S, h: S });
+          nextChunkX = x + 420;
+        } else if (pattern === 2) {
+          // Elevated platform with safe gap
+          obstacles.push({ type: 'block', x, y: GROUND_Y - 56, w: 150, h: 56 });
+          obstacles.push({ type: 'spike', x: x + 230, y: GROUND_Y - S, w: S, h: S });
+          nextChunkX = x + 520;
+        } else if (pattern === 3) {
+          // Jump pad over wide spike pit
+          obstacles.push({ type: 'pad', x, y: GROUND_Y - 14, w: 54, h: 14 });
+          obstacles.push({ type: 'spike', x: x + 90, y: GROUND_Y - S, w: S, h: S });
+          obstacles.push({ type: 'spike', x: x + 90 + S, y: GROUND_Y - S, w: S, h: S });
+          obstacles.push({ type: 'spike', x: x + 90 + S * 2, y: GROUND_Y - S, w: S, h: S });
+          nextChunkX = x + 520;
+        } else if (pattern === 4) {
+          // Stair platforms
+          obstacles.push({ type: 'block', x, y: GROUND_Y - 52, w: 96, h: 52 });
+          obstacles.push({ type: 'block', x: x + 155, y: GROUND_Y - 108, w: 110, h: 52 });
+          obstacles.push({ type: 'spike', x: x + 170, y: GROUND_Y - S, w: S, h: S });
+          nextChunkX = x + 520;
+        } else {
+          // Triple rhythmic single spikes
+          obstacles.push({ type: 'spike', x, y: GROUND_Y - S, w: S, h: S });
+          obstacles.push({ type: 'spike', x: x + 275, y: GROUND_Y - S, w: S, h: S });
+          nextChunkX = x + 560;
+        }
+      }
+
+      function resetGame(incAttempt) {
+        if (incAttempt) attempt += 1;
+        else attempt = 1;
+        phase = 'READY';
+        score = 0;
+        worldX = 0;
+        speed = 470;
+        cube.y = GROUND_Y - CUBE_SIZE;
+        cube.vy = 0;
+        cube.rot = 0;
+        cube.grounded = true;
+        holdingJump = false;
+        jumpBuffer = 0;
+        obstacles = [];
+        particles = [];
+        trail = [];
+        flashAlpha = 0;
+        nextChunkX = 760;
+        for (let i = 0; i < 6; i++) spawnChunk();
+        overOverlay.classList.add('hidden');
+        recordBadge.classList.add('hidden');
+        updateHUD();
+      }
+
+      function emitParticles(x, y, color, count, maxSpd) {
+        for (let i = 0; i < count; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const sp = 80 + Math.random() * maxSpd;
+          particles.push({
+            x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+            life: 0.28 + Math.random() * 0.4, maxLife: 0.68,
+            size: 4 + Math.random() * 6, color
+          });
+        }
+      }
+
+      function crash() {
+        if (phase === 'DEAD') return;
+        phase = 'DEAD';
+        holdingJump = false;
+        flashAlpha = 0.72;
+        emitParticles(cube.x + CUBE_SIZE / 2, cube.y + CUBE_SIZE / 2, '#00d4ff', 28, 380);
+        emitParticles(cube.x + CUBE_SIZE / 2, cube.y + CUBE_SIZE / 2, '#ff3355', 16, 300);
+
+        const pts = Math.floor(score);
+        let isRec = false;
+        if (pts > best) {
+          best = pts;
+          saveBest(best);
+          isRec = true;
+        }
+        updateHUD();
+        recordBadge.classList.toggle('hidden', !isRec);
+        overDesc.textContent = `Punkte: ${pts} • Highscore: ${best} • Versuch #${attempt}`;
+        setTimeout(() => {
+          if (phase === 'DEAD') overOverlay.classList.remove('hidden');
+        }, 300);
+      }
+
+      function pressJump() {
+        if (phase === 'DEAD') return;
+        if (phase === 'READY') phase = 'PLAYING';
+        holdingJump = true;
+        jumpBuffer = 0.14;
+      }
+      function releaseJump() {
+        holdingJump = false;
+      }
+
+      canvas.addEventListener('touchstart', (e) => { e.preventDefault(); pressJump(); }, { passive: false });
+      canvas.addEventListener('touchend', () => releaseJump(), { passive: true });
+      canvas.addEventListener('touchcancel', () => releaseJump(), { passive: true });
+      canvas.addEventListener('mousedown', (e) => { e.preventDefault(); pressJump(); });
+      window.addEventListener('mouseup', () => releaseJump());
+
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+          e.preventDefault();
+          if (phase === 'DEAD' && !overOverlay.classList.contains('hidden')) resetGame(true);
+          else pressJump();
+        }
+      });
+      window.addEventListener('keyup', (e) => {
+        if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') releaseJump();
+      });
+
+      function update(dt) {
+        flashAlpha = Math.max(0, flashAlpha - dt * 2.5);
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 900 * dt; p.life -= dt;
+          if (p.life <= 0) particles.splice(i, 1);
+        }
+
+        if (phase !== 'PLAYING') return;
+
+        speed = Math.min(720, 470 + score * 0.65);
+        worldX += speed * dt;
+        score += speed * dt * 0.04;
+        updateHUD();
+
+        if (jumpBuffer > 0) jumpBuffer = Math.max(0, jumpBuffer - dt);
+
+        // Execute jump if grounded and either buffered or held
+        if (cube.grounded && (jumpBuffer > 0 || holdingJump)) {
+          cube.vy = JUMP_VY;
+          cube.grounded = false;
+          jumpBuffer = 0;
+          emitParticles(cube.x + CUBE_SIZE / 2, cube.y + CUBE_SIZE, '#00d4ff', 6, 130);
+        }
+
+        const prevBottom = cube.y + CUBE_SIZE;
+        cube.vy += GRAVITY * dt;
+        cube.y += cube.vy * dt;
+        cube.grounded = false;
+
+        // Ground collision
+        if (cube.y + CUBE_SIZE >= GROUND_Y) {
+          cube.y = GROUND_Y - CUBE_SIZE;
+          cube.vy = 0;
+          cube.grounded = true;
+          // Snap rotation neatly to nearest 90 degrees
+          cube.rot = Math.round(cube.rot / (Math.PI / 2)) * (Math.PI / 2);
+        } else {
+          cube.rot += dt * 7.2;
+        }
+
+        // Keep chunks spawned ahead
+        while (nextChunkX - worldX < vw + 600) {
+          spawnChunk();
+        }
+
+        // Obstacle collisions
+        for (let i = obstacles.length - 1; i >= 0; i--) {
+          const o = obstacles[i];
+          const sx = o.x - worldX;
+          if (sx + o.w < -160) {
+            obstacles.splice(i, 1);
+            continue;
+          }
+
+          if (o.type === 'spike') {
+            // Forgiving inner core hitbox (~62% width/height)
+            const padX = o.w * 0.22;
+            const padY = o.h * 0.28;
+            if (
+              cube.x + CUBE_SIZE - 6 > sx + padX &&
+              cube.x + 6 < sx + o.w - padX &&
+              cube.y + CUBE_SIZE - 4 > o.y + padY &&
+              cube.y + 6 < o.y + o.h
+            ) {
+              crash();
+              return;
+            }
+          } else if (o.type === 'pad') {
+            if (
+              cube.x + CUBE_SIZE > sx &&
+              cube.x < sx + o.w &&
+              cube.y + CUBE_SIZE >= o.y &&
+              cube.y <= o.y + o.h
+            ) {
+              cube.vy = PAD_VY;
+              cube.grounded = false;
+              emitParticles(sx + o.w / 2, o.y, '#ffcc00', 12, 220);
+            }
+          } else if (o.type === 'block') {
+            if (cube.x + CUBE_SIZE - 4 > sx && cube.x + 4 < sx + o.w) {
+              // Landing on top of platform
+              if (cube.vy >= 0 && prevBottom <= o.y + 18 && cube.y + CUBE_SIZE >= o.y) {
+                cube.y = o.y - CUBE_SIZE;
+                cube.vy = 0;
+                cube.grounded = true;
+                cube.rot = Math.round(cube.rot / (Math.PI / 2)) * (Math.PI / 2);
+              } else if (cube.y + CUBE_SIZE - 8 > o.y && cube.y + 8 < o.y + o.h) {
+                crash();
+                return;
+              }
+            }
+          }
+        }
+
+        // Cube trail
+        trail.push({ x: cube.x + worldX, y: cube.y + CUBE_SIZE / 2 });
+        if (trail.length > 14) trail.shift();
+      }
+
+      function draw() {
+        ctx.save();
+        ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
+
+        // Background gradient
+        const bg = ctx.createLinearGradient(0, 0, 0, VH);
+        bg.addColorStop(0, '#070917');
+        bg.addColorStop(0.6, '#140c30');
+        bg.addColorStop(1, '#1e1042');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, vw, VH);
+
+        // Parallax geometric background grid
+        const bgOff = (worldX * 0.25) % 80;
+        ctx.strokeStyle = 'rgba(192, 77, 255, 0.1)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        for (let x = -bgOff; x < vw + 80; x += 80) { ctx.moveTo(x, 0); ctx.lineTo(x, GROUND_Y); }
+        for (let y = 0; y < GROUND_Y; y += 80) { ctx.moveTo(0, y); ctx.lineTo(vw, y); }
+        ctx.stroke();
+
+        // Ground deck
+        ctx.fillStyle = '#090d20';
+        ctx.fillRect(0, GROUND_Y, vw, VH - GROUND_Y);
+        const gOff = worldX % 64;
+        ctx.strokeStyle = 'rgba(0, 212, 255, 0.16)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let x = -gOff; x < vw + 64; x += 64) {
+          ctx.moveTo(x, GROUND_Y);
+          ctx.lineTo(x - 36, VH);
+        }
+        ctx.stroke();
+
+        // Glowing ground horizon rail
+        ctx.save();
+        ctx.strokeStyle = '#00d4ff';
+        ctx.lineWidth = 4;
+        ctx.shadowColor = '#00d4ff';
+        ctx.shadowBlur = 16;
+        ctx.beginPath();
+        ctx.moveTo(0, GROUND_Y);
+        ctx.lineTo(vw, GROUND_Y);
+        ctx.stroke();
+        ctx.restore();
+
+        // Obstacles
+        for (const o of obstacles) {
+          const sx = o.x - worldX;
+          if (sx > vw + 80 || sx + o.w < -80) continue;
+
+          ctx.save();
+          if (o.type === 'spike') {
+            ctx.fillStyle = '#1b0b20';
+            ctx.strokeStyle = '#ff3355';
+            ctx.lineWidth = 3.5;
+            ctx.shadowColor = '#ff3355';
+            ctx.shadowBlur = 14;
+            ctx.beginPath();
+            ctx.moveTo(sx + o.w / 2, o.y);
+            ctx.lineTo(sx + o.w, o.y + o.h);
+            ctx.lineTo(sx, o.y + o.h);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          } else if (o.type === 'block') {
+            ctx.fillStyle = 'rgba(14, 22, 48, 0.96)';
+            ctx.strokeStyle = '#c04dff';
+            ctx.lineWidth = 3.5;
+            ctx.shadowColor = '#c04dff';
+            ctx.shadowBlur = 14;
+            ctx.fillRect(sx, o.y, o.w, o.h);
+            ctx.strokeRect(sx, o.y, o.w, o.h);
+            ctx.fillStyle = 'rgba(192, 77, 255, 0.25)';
+            ctx.fillRect(sx + 8, o.y + 8, o.w - 16, o.h - 16);
+          } else if (o.type === 'pad') {
+            ctx.fillStyle = '#ffcc00';
+            ctx.shadowColor = '#ffcc00';
+            ctx.shadowBlur = 20;
+            ctx.fillRect(sx, o.y, o.w, o.h);
+          }
+          ctx.restore();
+        }
+
+        // Cube trail
+        for (let i = 0; i < trail.length; i++) {
+          const t = trail[i];
+          const f = (i + 1) / trail.length;
+          ctx.fillStyle = `rgba(0, 212, 255, ${f * 0.28})`;
+          const sz = CUBE_SIZE * 0.55 * f;
+          ctx.fillRect(t.x - worldX - sz / 2 + 12, t.y - sz / 2, sz, sz);
+        }
+
+        // Player Cube
+        if (phase !== 'DEAD') {
+          ctx.save();
+          ctx.translate(cube.x + CUBE_SIZE / 2, cube.y + CUBE_SIZE / 2);
+          ctx.rotate(cube.rot);
+          ctx.fillStyle = '#00d4ff';
+          ctx.strokeStyle = '#e0fbff';
+          ctx.lineWidth = 3;
+          ctx.shadowColor = '#00d4ff';
+          ctx.shadowBlur = 20;
+          ctx.fillRect(-CUBE_SIZE / 2, -CUBE_SIZE / 2, CUBE_SIZE, CUBE_SIZE);
+          ctx.strokeRect(-CUBE_SIZE / 2, -CUBE_SIZE / 2, CUBE_SIZE, CUBE_SIZE);
+          ctx.shadowBlur = 0;
+          ctx.fillStyle = '#051526';
+          ctx.fillRect(-10, -10, 20, 20);
+          ctx.fillStyle = '#00ff88';
+          ctx.fillRect(-5, -5, 10, 10);
+          ctx.restore();
+        }
+
+        // Particles
+        for (const p of particles) {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+          ctx.restore();
+        }
+
+        if (phase === 'READY') {
+          ctx.save();
+          ctx.textAlign = 'center';
+          ctx.font = '900 44px -apple-system, system-ui, sans-serif';
+          ctx.fillStyle = '#ffffff';
+          ctx.shadowColor = '#c04dff';
+          ctx.shadowBlur = 22;
+          ctx.fillText('NEON DASH', vw / 2, VH * 0.34);
+          ctx.shadowBlur = 0;
+          ctx.fillStyle = '#cbd5e1';
+          ctx.font = '700 22px -apple-system, system-ui, sans-serif';
+          ctx.fillText('Tippe oder halte den Finger zum Springen!', vw / 2, VH * 0.43);
+          ctx.restore();
+        }
+
+        if (flashAlpha > 0) {
+          ctx.fillStyle = `rgba(255, 51, 85, ${flashAlpha})`;
+          ctx.fillRect(0, 0, vw, VH);
+        }
+
+        ctx.restore();
+      }
+
+      bindTap(document.getElementById('menuBtn'), () => { window.location.href = '../index.html'; });
+      bindTap(document.getElementById('overMenuBtn'), () => { window.location.href = '../index.html'; });
+      bindTap(document.getElementById('restartBtn'), () => resetGame(false));
+      bindTap(document.getElementById('againBtn'), () => resetGame(true));
+
+      resizeCanvas();
+      resetGame(false);
+      window.addEventListener('resize', resizeCanvas);
+      window.addEventListener('orientationchange', () => setTimeout(resizeCanvas, 100));
+
+      let lastTime = performance.now();
+      function loop(now) {
+        const dt = Math.min((now - lastTime) / 1000, 0.033);
+        lastTime = now;
+        update(dt);
+        draw();
+        requestAnimationFrame(loop);
+      }
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>

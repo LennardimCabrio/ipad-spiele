@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Lights Out – Neon Arcade</title>
+  <style>
+    :root {
+      --bg-deep: #070913;
+      --bg-panel: rgba(16, 22, 42, 0.92);
+      --border-glass: rgba(255, 255, 255, 0.14);
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --neon-gold: #ffcc00;
+      --neon-green: #00ff88;
+      --p1: #00d4ff;
+      --neon-purple: #c04dff;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      touch-action: none;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100vh; height: 100dvh;
+      overflow: hidden; position: fixed; inset: 0; overscroll-behavior: none;
+      background:
+        radial-gradient(ellipse 60% 55% at 50% 45%, rgba(255, 204, 0, 0.12), transparent 65%),
+        var(--bg-deep);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", system-ui, sans-serif;
+    }
+
+    .app {
+      width: 100%; height: 100%;
+      display: flex; flex-direction: column;
+      padding:
+        max(10px, env(safe-area-inset-top))
+        max(16px, env(safe-area-inset-right))
+        max(10px, env(safe-area-inset-bottom))
+        max(16px, env(safe-area-inset-left));
+      gap: 10px;
+    }
+
+    .top-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-shrink: 0;
+    }
+    .hud-btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      min-height: 44px; padding: 0 15px; border-radius: 13px;
+      border: 1px solid var(--border-glass); background: var(--bg-panel);
+      color: var(--text-main); text-decoration: none;
+      font-size: 14px; font-weight: 700; cursor: pointer; white-space: nowrap;
+    }
+    .hud-btn:active { transform: scale(0.95); }
+
+    .hud-stats {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center;
+      min-height: 44px; padding: 0 16px; border-radius: 13px;
+      background: var(--bg-panel); border: 1px solid var(--border-glass);
+      font-family: ui-monospace, "SF Mono", Consolas, monospace;
+      font-size: 14.5px; font-weight: 900;
+    }
+    .c-lvl { color: var(--p1); }
+    .c-moves { color: #f8fafc; }
+    .c-par { color: var(--neon-green); }
+    .c-best { color: var(--neon-gold); }
+
+    .content {
+      flex: 1; min-height: 0;
+      display: grid;
+      grid-template-columns: minmax(180px, 230px) 1fr minmax(180px, 230px);
+      align-items: center;
+      gap: clamp(12px, 2vw, 28px);
+    }
+
+    .side-col {
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .info-card {
+      padding: 18px 16px; border-radius: 20px;
+      background: var(--bg-panel); border: 1.5px solid var(--border-glass);
+      text-align: center; font-size: 13.5px; line-height: 1.5; color: #cbd5e1;
+    }
+    .info-card h3 {
+      margin: 0 0 6px; font-size: 14px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--neon-gold);
+    }
+    .big-num {
+      font-family: ui-monospace, "SF Mono", Consolas, monospace;
+      font-size: 42px; font-weight: 900; color: var(--neon-gold);
+      text-shadow: 0 0 18px rgba(255, 204, 0, 0.4);
+    }
+
+    .action-btn {
+      min-height: 52px; border-radius: 14px; border: 1.5px solid var(--border-glass);
+      background: rgba(255, 255, 255, 0.08); color: var(--text-main);
+      font-size: 15px; font-weight: 800; cursor: pointer;
+    }
+    .action-btn:active { transform: scale(0.95); }
+    .action-btn.hint {
+      border-color: rgba(255, 204, 0, 0.55);
+      background: rgba(255, 204, 0, 0.15);
+      color: #ffe680;
+    }
+
+    .board-stage {
+      height: 100%; min-height: 0;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+    }
+    .board-frame {
+      padding: 14px; border-radius: 26px;
+      background: linear-gradient(160deg, #131c38, #0a1022);
+      border: 2px solid rgba(255, 204, 0, 0.38);
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.68), 0 0 32px rgba(255, 204, 0, 0.12);
+    }
+
+    .grid-5 {
+      display: grid;
+      grid-template-columns: repeat(5, var(--tile, 78px));
+      grid-template-rows: repeat(5, var(--tile, 78px));
+      gap: 10px;
+    }
+
+    .tile {
+      position: relative;
+      width: var(--tile, 78px); height: var(--tile, 78px);
+      border-radius: 16px;
+      cursor: pointer;
+      transition: transform 0.1s ease, background 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+    }
+    .tile:active { transform: scale(0.92); }
+    .tile.off {
+      background: #0c1226;
+      border: 2px solid rgba(255, 255, 255, 0.1);
+      box-shadow: inset 0 4px 12px rgba(0, 0, 0, 0.7);
+    }
+    .tile.on {
+      background: radial-gradient(circle at 38% 32%, #fff6b3 0%, #ffcc00 58%, #ff8800 100%);
+      border: 2px solid #ffffff;
+      box-shadow: 0 0 26px rgba(255, 204, 0, 0.72), inset 0 2px 6px rgba(255, 255, 255, 0.65);
+    }
+    .tile.hint-target {
+      border: 3.5px solid #00ff88 !important;
+      box-shadow: 0 0 28px #00ff88, inset 0 0 16px rgba(0, 255, 136, 0.45) !important;
+      animation: hintPulse 0.7s ease-in-out infinite alternate;
+    }
+    @keyframes hintPulse {
+      from { transform: scale(1); }
+      to { transform: scale(1.06); }
+    }
+
+    .overlay {
+      position: fixed; inset: 0; z-index: 40;
+      display: flex; align-items: center; justify-content: center; padding: 20px;
+      background: rgba(6, 8, 18, 0.8);
+      backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+    }
+    .overlay.hidden { display: none; }
+    .modal {
+      width: min(460px, 92vw); padding: 28px; border-radius: 26px; text-align: center;
+      background: linear-gradient(160deg, #161f40, #0a0f22);
+      border: 2px solid rgba(0, 255, 136, 0.55);
+    }
+    .modal h1 { margin: 0 0 8px; font-size: 32px; font-weight: 900; color: var(--neon-green); }
+    .modal p { margin: 0 0 20px; font-size: 15px; color: #cbd5e1; line-height: 1.5; }
+    .btn-row { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-height: 50px; padding: 0 22px; border-radius: 14px; border: none;
+      font-size: 15px; font-weight: 800; cursor: pointer; text-decoration: none;
+    }
+    .btn-primary { background: linear-gradient(135deg, var(--neon-green), #00b86b); color: #031f13; }
+    .btn-sec { background: rgba(255, 255, 255, 0.09); border: 1px solid var(--border-glass); color: var(--text-main); }
+
+    @media (max-aspect-ratio: 1 / 1) {
+      .content { grid-template-columns: 1fr; grid-template-rows: auto 1fr auto; }
+      .side-col { flex-direction: row; }
+      .info-card { flex: 1; padding: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="top-bar">
+      <a id="menuBtn" class="hud-btn" href="../index.html">← Menü</a>
+      <div class="hud-stats" aria-live="polite">
+        <span class="c-lvl">LVL <span id="levelEl">1</span></span>
+        <span style="color:rgba(255,255,255,0.22)">|</span>
+        <span class="c-moves">ZÜGE: <span id="movesEl">0</span></span>
+        <span style="color:rgba(255,255,255,0.22)">|</span>
+        <span class="c-par">ZIEL: <span id="parEl">3</span></span>
+        <span style="color:rgba(255,255,255,0.22)">|</span>
+        <span class="c-best">🏆 Lvl <span id="bestEl">0</span></span>
+      </div>
+      <button id="restartBtn" class="hud-btn" type="button">↻ Neustart</button>
+    </header>
+
+    <main class="content">
+      <aside class="side-col">
+        <div class="info-card">
+          <h3>Lichter an</h3>
+          <div id="litCount" class="big-num">0</div>
+        </div>
+        <div class="info-card">
+          <strong>Regel:</strong><br>
+          Jedes Tippen schaltet das Feld und seine <strong>4 Nachbarn</strong> um. Schalte alle Lichter aus!
+        </div>
+      </aside>
+
+      <section id="boardStage" class="board-stage" aria-label="Lights Out 5 mal 5 Spielfeld">
+        <div class="board-frame">
+          <div id="gridEl" class="grid-5"></div>
+        </div>
+      </section>
+
+      <aside class="side-col">
+        <button id="hintBtn" class="action-btn hint" type="button">💡 Hinweis anzeigen</button>
+        <button id="retryLvlBtn" class="action-btn" type="button">↺ Level neu starten</button>
+      </aside>
+    </main>
+  </div>
+
+  <div id="winOverlay" class="overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal">
+      <h1>ALLE LICHTER AUS!</h1>
+      <p id="winDesc"></p>
+      <div class="btn-row">
+        <button id="nextLvlBtn" class="btn btn-primary" type="button">Nächstes Level →</button>
+        <a id="winMenuBtn" class="btn btn-sec" href="../index.html">← Zum Menü</a>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      ['gesturestart', 'gesturechange', 'gestureend', 'dblclick'].forEach((evt) => {
+        document.addEventListener(evt, (e) => e.preventDefault(), { passive: false });
+      });
+      document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+
+      function bindTap(el, handler) {
+        let lastTouch = 0;
+        el.addEventListener('touchstart', (e) => {
+          e.preventDefault(); e.stopPropagation(); lastTouch = Date.now(); handler(e);
+        }, { passive: false });
+        el.addEventListener('click', (e) => {
+          if (Date.now() - lastTouch < 500) { e.preventDefault(); return; }
+          handler(e);
+        });
+      }
+
+      const STORAGE_KEY = 'neon_arcade_lightsout_best';
+      function loadBest() {
+        try { return parseInt(localStorage.getItem(STORAGE_KEY), 10) || 0; } catch (e) { return 0; }
+      }
+      function saveBest(val) {
+        try { localStorage.setItem(STORAGE_KEY, String(val)); } catch (e) {}
+      }
+
+      const N = 5;
+      const boardStage = document.getElementById('boardStage');
+      const gridEl = document.getElementById('gridEl');
+      const levelEl = document.getElementById('levelEl');
+      const movesEl = document.getElementById('movesEl');
+      const parEl = document.getElementById('parEl');
+      const bestEl = document.getElementById('bestEl');
+      const litCountEl = document.getElementById('litCount');
+      const winOverlay = document.getElementById('winOverlay');
+      const winDesc = document.getElementById('winDesc');
+
+      let level = 1;
+      let bestLevel = loadBest();
+      let moves = 0;
+      let par = 3;
+      let grid = [];
+      let initialGrid = [];
+      let solutionMask = [];      // XOR parity of presses still needed for exact guaranteed solution
+      let initialSolution = [];
+      let hintKey = '';
+      let tileEls = [];
+
+      function makeEmpty() {
+        return Array.from({ length: N }, () => Array(N).fill(false));
+      }
+      function cloneBool(g) {
+        return g.map((row) => row.slice());
+      }
+
+      function applyFlip(g, r, c) {
+        const coords = [[r, c], [r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]];
+        coords.forEach(([nr, nc]) => {
+          if (nr >= 0 && nr < N && nc >= 0 && nc < N) {
+            g[nr][nc] = !g[nr][nc];
+          }
+        });
+      }
+
+      function countLit() {
+        let count = 0;
+        for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (grid[r][c]) count += 1;
+        return count;
+      }
+
+      function generateLevel(lvl) {
+        level = lvl;
+        const pressCount = Math.min(12, 2 + lvl);
+        grid = makeEmpty();
+        solutionMask = makeEmpty();
+        const used = new Set();
+
+        // Pick K distinct random presses from solved all-off state => 100% solvable!
+        let guard = 0;
+        while (used.size < pressCount && guard < 100) {
+          guard += 1;
+          const r = Math.floor(Math.random() * N);
+          const c = Math.floor(Math.random() * N);
+          const k = r + ',' + c;
+          if (used.has(k)) continue;
+          used.add(k);
+          applyFlip(grid, r, c);
+          solutionMask[r][c] = !solutionMask[r][c];
+        }
+        if (countLit() === 0) {
+          applyFlip(grid, 2, 2);
+          solutionMask[2][2] = !solutionMask[2][2];
+        }
+
+        initialGrid = cloneBool(grid);
+        initialSolution = cloneBool(solutionMask);
+        par = used.size;
+        moves = 0;
+        hintKey = '';
+        winOverlay.classList.add('hidden');
+        render();
+      }
+
+      function retryLevel() {
+        grid = cloneBool(initialGrid);
+        solutionMask = cloneBool(initialSolution);
+        moves = 0;
+        hintKey = '';
+        winOverlay.classList.add('hidden');
+        render();
+      }
+
+      function computeSizing() {
+        const rect = boardStage.getBoundingClientRect();
+        const avail = Math.min(rect.width - 42, rect.height - 42, 480);
+        const tile = Math.floor(Math.max(44, (avail - 40) / N));
+        gridEl.style.setProperty('--tile', tile + 'px');
+      }
+
+      function buildDOM() {
+        gridEl.innerHTML = '';
+        tileEls = [];
+        for (let r = 0; r < N; r++) {
+          const row = [];
+          for (let c = 0; c < N; c++) {
+            const el = document.createElement('div');
+            el.className = 'tile off';
+            bindTap(el, () => tapTile(r, c));
+            gridEl.appendChild(el);
+            row.push(el);
+          }
+          tileEls.push(row);
+        }
+      }
+
+      function tapTile(r, c) {
+        if (!winOverlay.classList.contains('hidden')) return;
+        applyFlip(grid, r, c);
+        solutionMask[r][c] = !solutionMask[r][c];
+        moves += 1;
+        hintKey = '';
+        render();
+
+        if (countLit() === 0) {
+          if (level > bestLevel) {
+            bestLevel = level;
+            saveBest(bestLevel);
+          }
+          bestEl.textContent = String(bestLevel);
+          const rating = moves <= par ? 'Perfekt! ⭐⭐⭐' : (moves <= par + 3 ? 'Stark! ⭐⭐' : 'Geschafft! ⭐');
+          winDesc.textContent = `Level ${level} in ${moves} Zügen gelöst (Ziel: ${par}) – ${rating}`;
+          winOverlay.classList.remove('hidden');
+        }
+      }
+
+      function showHint() {
+        for (let r = 0; r < N; r++) {
+          for (let c = 0; c < N; c++) {
+            if (solutionMask[r][c]) {
+              hintKey = r + ',' + c;
+              render();
+              return;
+            }
+          }
+        }
+      }
+
+      function render() {
+        let lit = 0;
+        for (let r = 0; r < N; r++) {
+          for (let c = 0; c < N; c++) {
+            const on = grid[r][c];
+            if (on) lit += 1;
+            const el = tileEls[r][c];
+            el.className = 'tile ' + (on ? 'on' : 'off');
+            if (hintKey === r + ',' + c) el.classList.add('hint-target');
+          }
+        }
+        levelEl.textContent = String(level);
+        movesEl.textContent = String(moves);
+        parEl.textContent = String(par);
+        bestEl.textContent = String(bestLevel);
+        litCountEl.textContent = String(lit);
+      }
+
+      bindTap(document.getElementById('menuBtn'), () => { window.location.href = '../index.html'; });
+      bindTap(document.getElementById('winMenuBtn'), () => { window.location.href = '../index.html'; });
+      bindTap(document.getElementById('restartBtn'), () => generateLevel(1));
+      bindTap(document.getElementById('retryLvlBtn'), retryLevel);
+      bindTap(document.getElementById('hintBtn'), showHint);
+      bindTap(document.getElementById('nextLvlBtn'), () => generateLevel(level + 1));
+
+      buildDOM();
+      computeSizing();
+      generateLevel(1);
+      window.addEventListener('resize', computeSizing);
+      window.addEventListener('orientationchange', () => setTimeout(computeSizing, 100));
+    })();
+  </script>
+</body>
+</html>
