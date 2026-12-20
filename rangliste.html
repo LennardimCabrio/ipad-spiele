@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Globale Rangliste – Neon Arcade</title>
+  <style>
+    :root {
+      --bg-deep: #070913;
+      --bg-panel: rgba(16, 22, 42, 0.92);
+      --border-glass: rgba(255, 255, 255, 0.14);
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --neon-gold: #ffcc00;
+      --neon-green: #00ff88;
+      --neon-purple: #c04dff;
+      --p1: #00d4ff;
+      --p2: #ff3355;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      touch-action: none;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100vh;
+      height: 100dvh;
+      overflow: hidden;
+      position: fixed;
+      inset: 0;
+      overscroll-behavior: none;
+      background:
+        radial-gradient(ellipse 65% 55% at 18% 20%, rgba(255, 204, 0, 0.12), transparent 60%),
+        radial-gradient(ellipse 60% 55% at 85% 80%, rgba(0, 212, 255, 0.12), transparent 60%),
+        var(--bg-deep);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", system-ui, sans-serif;
+    }
+
+    .app {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding:
+        max(10px, env(safe-area-inset-top))
+        max(18px, env(safe-area-inset-right))
+        max(12px, env(safe-area-inset-bottom))
+        max(18px, env(safe-area-inset-left));
+      gap: 10px;
+    }
+
+    .top-bar {
+      width: 100%;
+      max-width: 1080px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .hud-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 44px;
+      padding: 0 16px;
+      border-radius: 13px;
+      border: 1px solid var(--border-glass);
+      background: var(--bg-panel);
+      color: var(--text-main);
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .hud-btn:active { transform: scale(0.95); }
+    .hud-btn.play {
+      border-color: rgba(0, 255, 136, 0.5);
+      background: rgba(0, 255, 136, 0.14);
+      color: #a3ffd4;
+    }
+
+    .title-pill {
+      padding: 0 20px;
+      min-height: 44px;
+      display: inline-flex;
+      align-items: center;
+      border-radius: 14px;
+      font-size: clamp(16px, 2.2vw, 22px);
+      font-weight: 900;
+      letter-spacing: 0.05em;
+      color: var(--neon-gold);
+      background: var(--bg-panel);
+      border: 1.5px solid rgba(255, 204, 0, 0.5);
+      box-shadow: 0 0 22px rgba(255, 204, 0, 0.18);
+      white-space: nowrap;
+    }
+
+    .right-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    .tabs-bar {
+      width: 100%;
+      max-width: 1080px;
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .tab-btn {
+      min-height: 46px;
+      padding: 6px 10px;
+      border-radius: 13px;
+      border: 1.5px solid rgba(255, 255, 255, 0.12);
+      background: rgba(14, 20, 40, 0.85);
+      color: var(--text-muted);
+      font-size: clamp(12px, 1.3vw, 14px);
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .tab-btn.active {
+      color: #1c1200;
+      background: linear-gradient(135deg, var(--neon-gold), #ff9900);
+      border-color: #fef08a;
+      box-shadow: 0 0 18px rgba(255, 204, 0, 0.35);
+    }
+
+    .sub-tabs {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .sub-tabs.hidden { display: none; }
+
+    .sub-btn {
+      min-height: 36px;
+      padding: 0 16px;
+      border-radius: 999px;
+      border: 1px solid rgba(0, 212, 255, 0.35);
+      background: rgba(14, 20, 40, 0.9);
+      color: var(--text-muted);
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .sub-btn.active {
+      background: rgba(0, 212, 255, 0.24);
+      color: #dff8ff;
+      border-color: var(--p1);
+    }
+
+    .board-card {
+      width: 100%;
+      max-width: 1080px;
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      border-radius: 22px;
+      background: var(--bg-panel);
+      border: 1.5px solid var(--border-glass);
+      padding: 14px 18px;
+      gap: 10px;
+      box-shadow: 0 14px 42px rgba(0, 0, 0, 0.55);
+      overflow: hidden;
+    }
+
+    .notice-bar {
+      padding: 9px 14px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 700;
+      text-align: center;
+      flex-shrink: 0;
+    }
+    .notice-bar.online {
+      background: rgba(0, 255, 136, 0.1);
+      border: 1px solid rgba(0, 255, 136, 0.35);
+      color: #a3ffd4;
+    }
+    .notice-bar.local {
+      background: rgba(255, 204, 0, 0.12);
+      border: 1px solid rgba(255, 204, 0, 0.38);
+      color: #ffe680;
+    }
+
+    .table-head {
+      display: grid;
+      grid-template-columns: 70px 1fr 140px;
+      padding: 6px 14px;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      flex-shrink: 0;
+    }
+    .table-head span:last-child { text-align: right; }
+
+    .rows-list {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      overflow-y: auto;
+      touch-action: pan-y !important;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .score-row {
+      display: grid;
+      grid-template-columns: 70px 1fr 140px;
+      align-items: center;
+      padding: 8px 14px;
+      border-radius: 12px;
+      background: rgba(7, 10, 22, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      font-size: 15px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .score-row.rank-1 { border-color: rgba(255, 204, 0, 0.55); background: rgba(255, 204, 0, 0.1); }
+    .score-row.rank-2 { border-color: rgba(203, 213, 225, 0.45); background: rgba(203, 213, 225, 0.08); }
+    .score-row.rank-3 { border-color: rgba(251, 146, 60, 0.45); background: rgba(251, 146, 60, 0.08); }
+    .score-row.me { box-shadow: inset 0 0 0 1.5px var(--p1); }
+
+    .rank-cell { font-size: 17px; font-weight: 900; }
+    .name-cell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .val-cell {
+      text-align: right;
+      font-family: ui-monospace, "SF Mono", Consolas, monospace;
+      font-size: 17px;
+      font-weight: 900;
+      color: var(--neon-gold);
+    }
+
+    .empty-msg {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 15px;
+      font-weight: 700;
+      padding: 24px;
+    }
+
+    @media (max-width: 780px) {
+      .tabs-bar { grid-template-columns: repeat(3, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="top-bar">
+      <a id="menuBtn" class="hud-btn" href="index.html">← Menü</a>
+      <div class="title-pill">🏆 GLOBALE RANGLISTE</div>
+      <div class="right-actions">
+        <button id="refreshBtn" class="hud-btn" type="button">↻ Aktualisieren</button>
+        <a id="playGameBtn" class="hud-btn play" href="spiele/2048.html">Spielen →</a>
+      </div>
+    </header>
+
+    <nav id="tabsBar" class="tabs-bar" aria-label="Solo-Spiele">
+      <button class="tab-btn active" type="button" data-idx="0">2048</button>
+      <button class="tab-btn" type="button" data-idx="1">Minesweeper</button>
+      <button class="tab-btn" type="button" data-idx="2">Breakout</button>
+      <button class="tab-btn" type="button" data-idx="3">Flappy Neon</button>
+      <button class="tab-btn" type="button" data-idx="4">Tower Defense</button>
+      <button class="tab-btn" type="button" data-idx="5">Neon Snake</button>
+    </nav>
+
+    <div id="minesSubTabs" class="sub-tabs hidden" role="group" aria-label="Minesweeper Schwierigkeit">
+      <button class="sub-btn active" type="button" data-diff="easy">Leicht</button>
+      <button class="sub-btn" type="button" data-diff="medium">Mittel</button>
+      <button class="sub-btn" type="button" data-diff="hard">Schwer</button>
+    </div>
+
+    <main class="board-card">
+      <div id="noticeBar" class="notice-bar online">Lade Rangliste...</div>
+      <div class="table-head">
+        <span>Platz</span>
+        <span>Spieler</span>
+        <span id="unitHeader">Punktzahl</span>
+      </div>
+      <div id="rowsList" class="rows-list" aria-live="polite"></div>
+    </main>
+  </div>
+
+  <script src="leaderboard.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      ['gesturestart', 'gesturechange', 'gestureend', 'dblclick'].forEach((evt) => {
+        document.addEventListener(evt, (e) => e.preventDefault(), { passive: false });
+      });
+
+      function bindTap(el, handler) {
+        let lastTouch = 0;
+        el.addEventListener('touchstart', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          lastTouch = Date.now();
+          handler(e);
+        }, { passive: false });
+        el.addEventListener('click', (e) => {
+          if (Date.now() - lastTouch < 500) { e.preventDefault(); return; }
+          handler(e);
+        });
+      }
+
+      const GAMES = [
+        { name: '2048', key: '2048', asc: false, unit: 'Pkt.', header: 'Punktzahl', href: 'spiele/2048.html' },
+        { name: 'Minesweeper', key: 'minesweeper_easy', asc: true, unit: 's', header: 'Bestzeit (Sek.)', href: 'spiele/minesweeper.html', isMines: true },
+        { name: 'Breakout', key: 'breakout', asc: false, unit: 'Pkt.', header: 'Punktzahl', href: 'spiele/breakout.html' },
+        { name: 'Flappy Neon', key: 'flappy', asc: false, unit: 'Pkt.', header: 'Punktzahl', href: 'spiele/flappy.html' },
+        { name: 'Tower Defense', key: 'towerdefense', asc: false, unit: 'Welle', header: 'Höchste Welle', href: 'spiele/towerdefense.html' },
+        { name: 'Neon Snake', key: 'snake', asc: false, unit: 'Pkt.', header: 'Punktzahl', href: 'spiele/snake.html' }
+      ];
+
+      const noticeBar = document.getElementById('noticeBar');
+      const unitHeader = document.getElementById('unitHeader');
+      const rowsList = document.getElementById('rowsList');
+      const minesSubTabs = document.getElementById('minesSubTabs');
+      const playGameBtn = document.getElementById('playGameBtn');
+
+      let activeIdx = 0;
+      let minesDiff = 'easy';
+      let loadToken = 0;
+
+      function currentConfig() {
+        const g = GAMES[activeIdx];
+        if (g.isMines) {
+          return Object.assign({}, g, { key: 'minesweeper_' + minesDiff });
+        }
+        return g;
+      }
+
+      function formatValue(cfg, score) {
+        if (cfg.unit === 'Welle') return 'Welle ' + score;
+        if (cfg.unit === 's') return score + ' s';
+        return score + ' ' + cfg.unit;
+      }
+
+      function medal(rank) {
+        if (rank === 1) return '🥇';
+        if (rank === 2) return '🥈';
+        if (rank === 3) return '🥉';
+        return String(rank) + '.';
+      }
+
+      function renderRows(cfg, rows) {
+        rowsList.innerHTML = '';
+        if (!rows || rows.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'empty-msg';
+          empty.textContent = 'Noch keine Einträge vorhanden. Spiele eine Runde und trage dich als Erster ein!';
+          rowsList.appendChild(empty);
+          return;
+        }
+
+        const myName = (window.ArcadeLeaderboard && window.ArcadeLeaderboard.getSavedPlayerName()) || '';
+        rows.forEach((entry, idx) => {
+          const rank = idx + 1;
+          const row = document.createElement('div');
+          row.className = 'score-row' + (rank <= 3 ? ' rank-' + rank : '');
+          if (myName && String(entry.player || '').trim().toLowerCase() === myName.toLowerCase()) {
+            row.classList.add('me');
+          }
+
+          const rankEl = document.createElement('span');
+          rankEl.className = 'rank-cell';
+          rankEl.textContent = medal(rank);
+
+          const nameEl = document.createElement('span');
+          nameEl.className = 'name-cell';
+          nameEl.textContent = String(entry.player || 'Spieler');
+
+          const valEl = document.createElement('span');
+          valEl.className = 'val-cell';
+          valEl.textContent = formatValue(cfg, entry.score);
+
+          row.appendChild(rankEl);
+          row.appendChild(nameEl);
+          row.appendChild(valEl);
+          rowsList.appendChild(row);
+        });
+      }
+
+      async function loadCurrentBoard() {
+        const token = ++loadToken;
+        const cfg = currentConfig();
+
+        document.querySelectorAll('.tab-btn').forEach((btn) => {
+          btn.classList.toggle('active', Number(btn.dataset.idx) === activeIdx);
+        });
+        minesSubTabs.classList.toggle('hidden', !cfg.isMines);
+        document.querySelectorAll('.sub-btn').forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.diff === minesDiff);
+        });
+
+        unitHeader.textContent = cfg.header;
+        playGameBtn.setAttribute('href', cfg.href);
+        playGameBtn.textContent = cfg.name + ' spielen →';
+
+        const configured = window.ArcadeLeaderboard && window.ArcadeLeaderboard.isConfigured();
+        rowsList.innerHTML = '<div class="empty-msg">Lade Top 10...</div>';
+
+        if (!configured) {
+          noticeBar.className = 'notice-bar local';
+          noticeBar.textContent = 'Supabase ist noch nicht verbunden (Platzhalter in leaderboard.js) – zeige lokale Scores dieses iPads.';
+          const localRows = window.ArcadeLeaderboard ? window.ArcadeLeaderboard.loadLocalFallbackScores(cfg.key, 10, cfg.asc) : [];
+          renderRows(cfg, localRows);
+          return;
+        }
+
+        const remoteRows = await window.loadTopScores(cfg.key, 10, cfg.asc);
+        if (token !== loadToken) return;
+
+        if (remoteRows && remoteRows.length > 0) {
+          noticeBar.className = 'notice-bar online';
+          noticeBar.textContent = `Globale Top 10 • ${cfg.name}` + (cfg.isMines ? ` (${minesDiff === 'easy' ? 'Leicht' : (minesDiff === 'medium' ? 'Mittel' : 'Schwer')})` : '');
+          renderRows(cfg, remoteRows);
+        } else {
+          const localRows = window.ArcadeLeaderboard ? window.ArcadeLeaderboard.loadLocalFallbackScores(cfg.key, 10, cfg.asc) : [];
+          if (localRows.length > 0) {
+            noticeBar.className = 'notice-bar local';
+            noticeBar.textContent = 'Keine Online-Einträge abrufbar – zeige lokale Scores dieses Geräts.';
+            renderRows(cfg, localRows);
+          } else {
+            noticeBar.className = 'notice-bar online';
+            noticeBar.textContent = `Globale Top 10 • ${cfg.name} (noch leer)`;
+            renderRows(cfg, []);
+          }
+        }
+      }
+
+      document.querySelectorAll('.tab-btn').forEach((btn) => {
+        bindTap(btn, () => {
+          activeIdx = Number(btn.dataset.idx);
+          loadCurrentBoard();
+        });
+      });
+
+      document.querySelectorAll('.sub-btn').forEach((btn) => {
+        bindTap(btn, () => {
+          minesDiff = btn.dataset.diff;
+          loadCurrentBoard();
+        });
+      });
+
+      bindTap(document.getElementById('refreshBtn'), loadCurrentBoard);
+      bindTap(document.getElementById('menuBtn'), () => { window.location.href = 'index.html'; });
+      bindTap(playGameBtn, () => { window.location.href = currentConfig().href; });
+
+      loadCurrentBoard();
+    })();
+  </script>
+</body>
+</html>
