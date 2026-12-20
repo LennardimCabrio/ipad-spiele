@@ -297,7 +297,7 @@ function mountWidget(container, options) {
       submitted = true;
       btn.textContent = "✓ Lokal";
       status.className = "lb-status warn";
-      status.textContent = "✓ Lokal gespeichert (Supabase-Keys noch nicht eingetragen)";
+      status.textContent = "Fehler: " + res.reason + " – lokal gespeichert.";
     } else {
       btn.disabled = false;
       btn.textContent = "Nochmal";
