@@ -95,7 +95,6 @@ async function saveScore(game, player, score) {
       headers: {
         "Content-Type": "application/json",
         "apikey": SUPABASE_KEY,
-        "Authorization": "Bearer " + SUPABASE_KEY,
         "Prefer": "return=minimal"
       },
       body: JSON.stringify({
@@ -127,7 +126,6 @@ async function loadTopScores(game, limit = 10, ascending = false) {
       method: "GET",
       headers: {
         "apikey": SUPABASE_KEY,
-        "Authorization": "Bearer " + SUPABASE_KEY,
         "Accept": "application/json"
       }
     }, 8000);
